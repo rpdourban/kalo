@@ -316,13 +316,13 @@ export function RulesOnboardingModal({
                       fontWeight: 700,
                       border:
                         goalType === opt.id
-                          ? "1.5px solid #68B97F"
-                          : "1px solid rgba(250,247,242,0.12)",
+                          ? "1.5px solid #10B981"
+                          : "1px solid rgba(255,255,255,0.12)",
                       background:
                         goalType === opt.id
-                          ? "rgba(104,185,127,0.18)"
-                          : "#1A2D26",
-                      color: goalType === opt.id ? "#B7EDC4" : "#C9D6CF",
+                          ? "rgba(16,185,129,0.18)"
+                          : "#181B24",
+                      color: goalType === opt.id ? "#6EE7B7" : "#C3C9D6",
                     }}
                   >
                     {opt.label}
@@ -366,20 +366,20 @@ export function RulesOnboardingModal({
                 </div>
                 <span
                   className="mono"
-                  style={{ fontSize: "0.78rem", color: "#2ea5ff", fontWeight: 700 }}
+                  style={{ fontSize: "0.78rem", color: "#3B82F6", fontWeight: 700 }}
                 >
                   {simUnused} kcal restantes
                 </span>
               </div>
 
-              <div style={{ fontSize: "0.76rem", color: "#989da6", marginBottom: 6 }}>
+              <div style={{ fontSize: "0.76rem", color: "#929AB0", marginBottom: 6 }}>
                 Meta de hoje
               </div>
 
               <div className="sim-goal-row">
                 <span className="sim-big-kcal mono">
                   {rollover ? simBase + simUnused : simBase}{" "}
-                  <small style={{ fontSize: "0.9rem", color: "#989da6" }}>kcal</small>
+                  <small style={{ fontSize: "0.9rem", color: "#929AB0" }}>kcal</small>
                 </span>
                 {rollover && (
                   <span className="sim-bonus-pill blue mono">+{simUnused}</span>
@@ -397,14 +397,14 @@ export function RulesOnboardingModal({
                   display: "flex",
                   justifyContent: "space-between",
                   fontSize: "0.72rem",
-                  color: "#989da6",
+                  color: "#929AB0",
                   paddingBottom: 12,
                   borderBottom: "1px solid rgba(255,255,255,0.08)",
                   marginBottom: 12,
                 }}
               >
                 <span>● {simBase} base</span>
-                <span style={{ color: "#2ea5ff" }}>● +{simUnused} de ontem</span>
+                <span style={{ color: "#3B82F6" }}>● +{simUnused} de ontem</span>
               </div>
 
               <div
@@ -412,7 +412,7 @@ export function RulesOnboardingModal({
                   display: "flex",
                   justifyContent: "space-between",
                   fontSize: "0.78rem",
-                  color: "#989da6",
+                  color: "#929AB0",
                 }}
               >
                 <span>Sem acumular</span>
@@ -444,7 +444,7 @@ export function RulesOnboardingModal({
                       width: 24,
                       height: 24,
                       borderRadius: "50%",
-                      background: "#2ea5ff",
+                      background: "#2563EB",
                       display: "inline-flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -453,7 +453,7 @@ export function RulesOnboardingModal({
                     <Check size={14} strokeWidth={3} />
                   </span>
                 ) : (
-                  <ChevronRight size={16} color="#989da6" />
+                  <ChevronRight size={16} color="#929AB0" />
                 )}
               </button>
 
@@ -475,7 +475,7 @@ export function RulesOnboardingModal({
                 {!rollover ? (
                   <Check size={16} color="#ffffff" />
                 ) : (
-                  <ChevronRight size={16} color="#989da6" />
+                  <ChevronRight size={16} color="#929AB0" />
                 )}
               </button>
 
@@ -509,7 +509,7 @@ export function RulesOnboardingModal({
                       Corrida matinal{" "}
                       <span
                         className="mono"
-                        style={{ color: "#989da6", fontWeight: 500 }}
+                        style={{ color: "#929AB0", fontWeight: 500 }}
                       >
                         30 min
                       </span>
@@ -518,7 +518,7 @@ export function RulesOnboardingModal({
                       className="mono"
                       style={{
                         fontSize: "0.75rem",
-                        color: "#77c051",
+                        color: "#10B981",
                         fontWeight: 700,
                       }}
                     >
@@ -528,14 +528,14 @@ export function RulesOnboardingModal({
                 </div>
               </div>
 
-              <div style={{ fontSize: "0.76rem", color: "#989da6", marginBottom: 6 }}>
+              <div style={{ fontSize: "0.76rem", color: "#929AB0", marginBottom: 6 }}>
                 Meta de hoje
               </div>
 
               <div className="sim-goal-row">
                 <span className="sim-big-kcal mono">
                   {addBurned ? simBase + simWorkout : simBase}{" "}
-                  <small style={{ fontSize: "0.9rem", color: "#989da6" }}>kcal</small>
+                  <small style={{ fontSize: "0.9rem", color: "#929AB0" }}>kcal</small>
                 </span>
                 {addBurned && (
                   <span className="sim-bonus-pill green mono">+{simWorkout}</span>
@@ -553,14 +553,14 @@ export function RulesOnboardingModal({
                   display: "flex",
                   justifyContent: "space-between",
                   fontSize: "0.72rem",
-                  color: "#989da6",
+                  color: "#929AB0",
                   paddingBottom: 12,
                   borderBottom: "1px solid rgba(255,255,255,0.08)",
                   marginBottom: 12,
                 }}
               >
                 <span>● {simBase} base</span>
-                <span style={{ color: "#77c051" }}>
+                <span style={{ color: "#10B981" }}>
                   ● +{simWorkout} da tua corrida
                 </span>
               </div>
@@ -570,7 +570,7 @@ export function RulesOnboardingModal({
                   display: "flex",
                   justifyContent: "space-between",
                   fontSize: "0.78rem",
-                  color: "#989da6",
+                  color: "#929AB0",
                 }}
               >
                 <span>Dia de descanso</span>
@@ -600,7 +600,7 @@ export function RulesOnboardingModal({
                       width: 24,
                       height: 24,
                       borderRadius: "50%",
-                      background: "#77c051",
+                      background: "#10B981",
                       display: "inline-flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -609,7 +609,7 @@ export function RulesOnboardingModal({
                     <Check size={14} strokeWidth={3} />
                   </span>
                 ) : (
-                  <ChevronRight size={16} color="#989da6" />
+                  <ChevronRight size={16} color="#929AB0" />
                 )}
               </button>
 

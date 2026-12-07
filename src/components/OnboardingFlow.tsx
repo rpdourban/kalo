@@ -536,17 +536,17 @@ export function OnboardingFlow({
 
                 <div className="onb-plan-macros mono">
                   <div>
-                    <i style={{ background: "#68B97F" }} />
+                    <i style={{ background: "#10B981" }} />
                     <span>Proteína</span>
                     <strong>{computed.proteinGoal}g</strong>
                   </div>
                   <div>
-                    <i style={{ background: "#E09A3A" }} />
+                    <i style={{ background: "#F59E0B" }} />
                     <span>Hidratos</span>
                     <strong>{computed.carbsGoal}g</strong>
                   </div>
                   <div>
-                    <i style={{ background: "#5DA5E8" }} />
+                    <i style={{ background: "#2563EB" }} />
                     <span>Gorduras</span>
                     <strong>{computed.fatGoal}g</strong>
                   </div>
@@ -557,7 +557,7 @@ export function OnboardingFlow({
               <div className="onb-key-card">
                 <div className="onb-key-head">
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <KeyRound size={14} color="#D96838" />
+                    <KeyRound size={14} color="#FF542E" />
                     <strong>Chave Gemini pessoal (opcional)</strong>
                   </span>
                   <a
@@ -576,7 +576,7 @@ export function OnboardingFlow({
                     id="onb-gemini-key"
                     className="onb-input mono"
                     type={showKey ? "text" : "password"}
-                    placeholder="AIza... (podes adicionar depois em Perfil)"
+                    placeholder="AIza... (opcional)"
                     value={geminiKey}
                     onChange={(e) => setGeminiKey(e.target.value)}
                     style={{ paddingRight: 40, fontSize: "0.8rem" }}
@@ -589,7 +589,7 @@ export function OnboardingFlow({
                       right: 12,
                       top: "50%",
                       transform: "translateY(-50%)",
-                      color: "#58665F",
+                      color: "#525969",
                     }}
                     aria-label="Mostrar ou ocultar chave"
                   >

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Camera, User } from "lucide-react";
+import { Activity, CalendarDays, Camera, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AiLoggerSheet } from "@/components/AiLoggerSheet";
 import { AuthAccountModal } from "@/components/AuthAccountModal";
@@ -186,22 +186,53 @@ export default function HomePage() {
     notify(`Plano pronto: ${updatedProfile.baseKcalGoal} kcal/dia`);
   }
 
-  async function handleQuickSampleMeal() {
-    try {
-      const res = await fetch("/api/analyze-meal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          isSamplePhoto: true,
-          text: "Salmão grelhado com arroz e brócolos",
-        }),
-      });
-      if (!res.ok) return;
-      const result = (await res.json()) as AiAnalysisResult;
-      handleConfirmAiMeal(result, "photo", "/samples/salmao.jpg");
-    } catch {
-      openAiStudio("camera");
-    }
+  function handleQuickSampleMeal() {
+    const sampleResult: AiAnalysisResult = {
+      title: "Salmão grelhado com arroz e brócolos",
+      explanation:
+        "Prato equilibrado de exemplo (~455 g) com 41g de proteína e gorduras saudáveis ómega-3. Toca para ajustar as gramas.",
+      totalGrams: 455,
+      kcal: 540,
+      carbs: 48,
+      fat: 18,
+      protein: 41,
+      accentColor: "#FF542E",
+      confidence: "alta",
+      source: "local-estimator",
+      ingredients: [
+        {
+          id: `ing-salm-${Date.now()}-1`,
+          name: "Lombo de salmão grelhado",
+          grams: 165,
+          kcal: 318,
+          carbs: 0,
+          fat: 16,
+          protein: 36,
+          per100g: { kcal: 193, carbs: 0, fat: 9.7, protein: 21.8 },
+        },
+        {
+          id: `ing-salm-${Date.now()}-2`,
+          name: "Arroz basmati cozido",
+          grams: 170,
+          kcal: 184,
+          carbs: 41,
+          fat: 1,
+          protein: 3,
+          per100g: { kcal: 108, carbs: 24.1, fat: 0.6, protein: 1.8 },
+        },
+        {
+          id: `ing-salm-${Date.now()}-3`,
+          name: "Brócolos a vapor",
+          grams: 120,
+          kcal: 38,
+          carbs: 7,
+          fat: 1,
+          protein: 2,
+          per100g: { kcal: 32, carbs: 5.8, fat: 0.8, protein: 1.7 },
+        },
+      ],
+    };
+    handleConfirmAiMeal(sampleResult, "photo", "/samples/salmao.jpg");
   }
 
   const totals = getDayTotals(state, selectedDate, todayKey);
@@ -654,82 +685,77 @@ export default function HomePage() {
     <div className="kalo-viewport">
       <main className="kalo-shell">
         {bottomTab === "today" ? (
-          <>
-            <TodayLedgerCard
-              profile={state.profile}
-              activeTab={deckTab}
-              selectedDate={selectedDate}
-              todayKey={todayKey}
-              loggedDatesSet={loggedDatesSet}
-              onSelectDate={(dk) => setSelectedDate(dk)}
-              meals={totals.dayMeals}
-              drinks={totals.dayDrinks}
-              mealTotals={totals.meals}
-              drinkTotals={totals.drinks}
-              effectiveGoal={effectiveGoal}
-              activeRemindersCount={activeRemindersCount}
-              onOpenReminders={() => setShowRemindersModal(true)}
-              onOpenRules={() => setShowRulesModal(true)}
-              onOpenAiCapture={openAiStudio}
-              onQuickWater={() =>
-                handleLogDrink({
-                  id: "water",
-                  name: "Água",
-                  label: "ÁGUA",
-                  volumeMl: 330,
-                  hydrationEfficiency: 1,
-                  caffeineMg: 0,
-                  liquidColor: "#2ba4f4",
-                  bgTint: "#d9effe",
-                  fillPercent: 34,
-                })
-              }
-              onQuickSampleMeal={() => void handleQuickSampleMeal()}
-              onUpdateMeal={handleUpdateMeal}
-              onDuplicateMeal={handleDuplicateMeal}
-              onSaveToPantry={handleSaveToPantry}
-              onDeleteMeal={handleDeleteMeal}
-              onDeleteDrink={handleDeleteDrink}
-            />
-
-            <BentoDeck
-              activeTab={deckTab}
-              onChangeTab={setDeckTab}
-              weights={state.weights}
-              latestWeight={totals.latestWeight}
-              targetWeightKg={state.profile.targetWeightKg}
-              weightDelta={totals.weightDelta}
-              activityWeek={state.activityWeek}
-              todayActivity={totals.todayActivity}
-              avgSteps={totals.avgSteps}
-              pantry={state.pantry}
-              fasting={state.fasting}
-              weeklyCalories={state.weeklyCalories}
-              todayKcal={
-                selectedDate === todayKey
-                  ? totals.meals.kcal
-                  : getDayTotals(state, todayKey, todayKey).meals.kcal
-              }
-              effectiveGoalTotal={effectiveGoal.total}
-              hydrationMl={totals.drinks.hydrationMl}
-              waterGoalMl={state.profile.waterGoalMl}
-              hydrationRatio={
-                totals.drinks.hydrationMl / Math.max(1, state.profile.waterGoalMl)
-              }
-              caffeineRatio={
-                totals.drinks.caffeineMg /
-                Math.max(1, state.profile.caffeineLimitMg)
-              }
-              onLogDrink={handleLogDrink}
-              onAddPantryItem={handleAddPantryItem}
-              onDeletePantryItem={handleDeletePantryItem}
-              onOpenRecipeBuilder={() => setShowRecipeModal(true)}
-              onToggleFasting={handleToggleFasting}
-              onChangeFastingTarget={handleChangeFastingTarget}
-              onLogWeight={handleLogWeight}
-              onLogWorkout={handleLogWorkout}
-            />
-          </>
+          <TodayLedgerCard
+            profile={state.profile}
+            selectedDate={selectedDate}
+            todayKey={todayKey}
+            loggedDatesSet={loggedDatesSet}
+            onSelectDate={(dk) => setSelectedDate(dk)}
+            meals={totals.dayMeals}
+            mealTotals={totals.meals}
+            drinkTotals={totals.drinks}
+            effectiveGoal={effectiveGoal}
+            activeRemindersCount={activeRemindersCount}
+            onOpenReminders={() => setShowRemindersModal(true)}
+            onOpenRules={() => setShowRulesModal(true)}
+            onOpenAiCapture={openAiStudio}
+            onQuickWater={() =>
+              handleLogDrink({
+                id: "water",
+                name: "Água",
+                label: "ÁGUA",
+                volumeMl: 250,
+                hydrationEfficiency: 1,
+                caffeineMg: 0,
+                liquidColor: "#0EA5E9",
+                bgTint: "#E0F2FE",
+                fillPercent: 34,
+              })
+            }
+            onOpenBodyHydration={() => {
+              setDeckTab("water");
+              setBottomTab("body");
+            }}
+            onQuickSampleMeal={handleQuickSampleMeal}
+            onUpdateMeal={handleUpdateMeal}
+            onDuplicateMeal={handleDuplicateMeal}
+            onSaveToPantry={handleSaveToPantry}
+            onDeleteMeal={handleDeleteMeal}
+          />
+        ) : bottomTab === "body" ? (
+          <BentoDeck
+            activeTab={deckTab}
+            onChangeTab={setDeckTab}
+            weights={state.weights}
+            latestWeight={totals.latestWeight}
+            targetWeightKg={state.profile.targetWeightKg}
+            weightDelta={totals.weightDelta}
+            activityWeek={state.activityWeek}
+            todayActivity={totals.todayActivity}
+            avgSteps={totals.avgSteps}
+            pantry={state.pantry}
+            fasting={state.fasting}
+            weeklyCalories={state.weeklyCalories}
+            todayKcal={
+              selectedDate === todayKey
+                ? totals.meals.kcal
+                : getDayTotals(state, todayKey, todayKey).meals.kcal
+            }
+            effectiveGoalTotal={effectiveGoal.total}
+            drinks={totals.dayDrinks}
+            drinkTotals={totals.drinks}
+            waterGoalMl={state.profile.waterGoalMl}
+            caffeineLimitMg={state.profile.caffeineLimitMg}
+            onLogDrink={handleLogDrink}
+            onDeleteDrink={handleDeleteDrink}
+            onAddPantryItem={handleAddPantryItem}
+            onDeletePantryItem={handleDeletePantryItem}
+            onOpenRecipeBuilder={() => setShowRecipeModal(true)}
+            onToggleFasting={handleToggleFasting}
+            onChangeFastingTarget={handleChangeFastingTarget}
+            onLogWeight={handleLogWeight}
+            onLogWorkout={handleLogWorkout}
+          />
         ) : (
           <ProfileView
             state={state}
@@ -750,28 +776,27 @@ export default function HomePage() {
           />
         )}
 
-        {/* Balanced Luxury Floating Bottom Dock */}
+        {/* Dynamic Island Floating Command Dock + Signal Coral Shutter Orb */}
         <nav className="bottom-dock" aria-label="Navegação principal">
-          <div className="dock-luxury-bar">
+          <div className="dock-island">
             <button
               id="nav-today"
               type="button"
               className={`dock-nav-btn ${bottomTab === "today" ? "active" : ""}`}
               onClick={() => setBottomTab("today")}
             >
-              <CalendarDays size={17} />
-              <span>Hoje</span>
+              <CalendarDays size={16} />
+              <span>Diário</span>
             </button>
 
             <button
-              id="btn-open-ai-logger"
+              id="nav-body"
               type="button"
-              className="dock-camera-center"
-              onClick={() => openAiStudio("camera")}
-              aria-label="Abrir câmara, código de barras ou registo por voz"
-              title="Câmara, Código de Barras & IA"
+              className={`dock-nav-btn ${bottomTab === "body" ? "active" : ""}`}
+              onClick={() => setBottomTab("body")}
             >
-              <Camera size={23} />
+              <Activity size={16} />
+              <span>Corpo</span>
             </button>
 
             <button
@@ -780,10 +805,21 @@ export default function HomePage() {
               className={`dock-nav-btn ${bottomTab === "profile" ? "active" : ""}`}
               onClick={() => setBottomTab("profile")}
             >
-              <User size={17} />
+              <User size={16} />
               <span>Perfil</span>
             </button>
           </div>
+
+          <button
+            id="btn-open-ai-logger"
+            type="button"
+            className="dock-shutter-orb"
+            onClick={() => openAiStudio("camera")}
+            aria-label="Abrir câmara, código de barras ou registo por voz"
+            title="Câmara, Código de Barras & IA"
+          >
+            <Camera size={23} />
+          </button>
         </nav>
 
         {showAiSheet && (

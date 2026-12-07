@@ -144,7 +144,7 @@ export function RecipeBuilderModal({
         <div className="sheet-handle" />
         <div className="sheet-top-bar">
           <div className="sheet-title-badge">
-            <ChefHat size={17} color="#6cc255" />
+            <ChefHat size={17} color="#10B981" />
             <span>Nova receita</span>
           </div>
           <button
@@ -191,14 +191,14 @@ export function RecipeBuilderModal({
         {/* Live per-serving summary */}
         <div
           style={{
-            background: "#1A2D26",
+            background: "#181B24",
             borderRadius: 14,
             padding: "10px 12px",
             marginBottom: 12,
-            border: "1px solid rgba(250,247,242,0.1)",
+            border: "1px solid rgba(255,255,255,0.1)",
           }}
         >
-          <div style={{ fontSize: "0.7rem", color: "#9CB2A8", marginBottom: 4 }}>
+          <div style={{ fontSize: "0.7rem", color: "#929AB0", marginBottom: 4 }}>
             Por dose ({perServing.grams} g)
           </div>
           <div className="ai-macros-summary mono" style={{ marginBottom: 0 }}>

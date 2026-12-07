@@ -4,8 +4,8 @@ import {
   Barcode,
   Bell,
   BookmarkPlus,
-  Camera,
   Check,
+  ChevronDown,
   ChevronRight,
   Coffee,
   CopyPlus,
@@ -29,13 +29,7 @@ import {
   shiftDateKey,
   sumIngredients,
 } from "@/lib/nutrition";
-import type {
-  ActiveDeckTab,
-  DrinkLog,
-  MealEntry,
-  MealIngredient,
-  UserProfile,
-} from "@/types/kalo";
+import type { MealEntry, MealIngredient, UserProfile } from "@/types/kalo";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { IngredientEditorList } from "./IngredientEditorList";
 import { KaloLogo } from "./KaloLogo";
@@ -44,21 +38,40 @@ const PT_SHORT_DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 function getMealTimeIcon(time: string) {
   const hour = parseInt(time.split(":")[0] || "12", 10);
-  if (hour < 11) return { Icon: Sunrise, bg: "#FEF3E2", color: "#C8761A" };
-  if (hour < 15) return { Icon: Sun, bg: "#E9F5EC", color: "#2F7D4C" };
-  if (hour < 19) return { Icon: Coffee, bg: "#F4ECE4", color: "#8F4F24" };
-  return { Icon: Moon, bg: "#ECEFF8", color: "#3C5799" };
+  if (hour < 11) return { Icon: Sunrise, bg: "#FEF3C7", color: "#D97706" };
+  if (hour < 15) return { Icon: Sun, bg: "#DCFCE7", color: "#059669" };
+  if (hour < 19) return { Icon: Coffee, bg: "#FFE4D9", color: "#E03E1A" };
+  return { Icon: Moon, bg: "#DBEAFE", color: "#2563EB" };
+}
+
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = (angleDeg * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad),
+  };
+}
+
+function describeArc(
+  cx: number,
+  cy: number,
+  r: number,
+  startDeg: number,
+  endDeg: number
+) {
+  const start = polarToCartesian(cx, cy, r, startDeg);
+  const end = polarToCartesian(cx, cy, r, endDeg);
+  const largeArcFlag = endDeg - startDeg > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArcFlag} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
 interface TodayLedgerCardProps {
   profile: UserProfile;
-  activeTab: ActiveDeckTab;
   selectedDate: string;
   todayKey: string;
   loggedDatesSet: Set<string>;
   onSelectDate: (dateKey: string) => void;
   meals: MealEntry[];
-  drinks: DrinkLog[];
   mealTotals: { kcal: number; carbs: number; fat: number; protein: number };
   drinkTotals: {
     hydrationMl: number;
@@ -77,23 +90,56 @@ interface TodayLedgerCardProps {
   onOpenRules: () => void;
   onOpenAiCapture: (mode: "camera" | "barcode" | "text") => void;
   onQuickWater: () => void;
+  onOpenBodyHydration: () => void;
   onQuickSampleMeal: () => void;
   onUpdateMeal: (meal: MealEntry) => void;
   onDuplicateMeal: (meal: MealEntry) => void;
   onSaveToPantry: (meal: MealEntry) => void;
   onDeleteMeal: (id: string) => void;
-  onDeleteDrink: (id: string) => void;
 }
+
+const EMPTY_MEAL_SLOTS = [
+  {
+    id: "breakfast",
+    title: "Pequeno-almoço",
+    sub: "07:00 – 10:30",
+    Icon: Sunrise,
+    bg: "#FEF3C7",
+    color: "#D97706",
+  },
+  {
+    id: "lunch",
+    title: "Almoço",
+    sub: "12:00 – 14:30",
+    Icon: Sun,
+    bg: "#DCFCE7",
+    color: "#059669",
+  },
+  {
+    id: "snack",
+    title: "Lanche / Snack",
+    sub: "16:00 – 18:00",
+    Icon: Coffee,
+    bg: "#FFE4D9",
+    color: "#E03E1A",
+  },
+  {
+    id: "dinner",
+    title: "Jantar",
+    sub: "19:30 – 21:30",
+    Icon: Moon,
+    bg: "#DBEAFE",
+    color: "#2563EB",
+  },
+] as const;
 
 export function TodayLedgerCard({
   profile,
-  activeTab,
   selectedDate,
   todayKey,
   loggedDatesSet,
   onSelectDate,
   meals,
-  drinks,
   mealTotals,
   drinkTotals,
   effectiveGoal,
@@ -102,28 +148,52 @@ export function TodayLedgerCard({
   onOpenRules,
   onOpenAiCapture,
   onQuickWater,
+  onOpenBodyHydration,
   onQuickSampleMeal,
   onUpdateMeal,
   onDuplicateMeal,
   onSaveToPantry,
   onDeleteMeal,
-  onDeleteDrink,
 }: TodayLedgerCardProps) {
   const [editingMeal, setEditingMeal] = useState<MealEntry | null>(null);
-  const [ringDisplayMode, setRingDisplayMode] = useState<
-    "remaining" | "consumed" | "percent"
-  >("remaining");
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [dialMode, setDialMode] = useState<"remaining" | "consumed" | "plan">(
+    "remaining"
+  );
 
-  const isWaterMode = activeTab === "water";
-  const isFastingMode = activeTab === "fasting";
   const isToday = selectedDate === todayKey;
   const headingLabel = formatDateHeading(selectedDate, todayKey);
 
   const remainingKcal = effectiveGoal.total - mealTotals.kcal;
-  const remainingProtein = Math.max(0, profile.proteinGoal - mealTotals.protein);
   const isOver = remainingKcal < 0;
 
-  // Build interactive 7-day calendar strip ending on todayKey
+  const remainingProtein = Math.max(0, profile.proteinGoal - mealTotals.protein);
+  const remainingCarbs = Math.max(0, profile.carbsGoal - mealTotals.carbs);
+  const remainingFat = Math.max(0, profile.fatGoal - mealTotals.fat);
+
+  const protPct = Math.min(
+    100,
+    Math.round((mealTotals.protein / Math.max(1, profile.proteinGoal)) * 100)
+  );
+  const carbsPct = Math.min(
+    100,
+    Math.round((mealTotals.carbs / Math.max(1, profile.carbsGoal)) * 100)
+  );
+  const fatPct = Math.min(
+    100,
+    Math.round((mealTotals.fat / Math.max(1, profile.fatGoal)) * 100)
+  );
+
+  const { bmr, tdee } = calculateGoals({
+    sex: profile.sex,
+    age: profile.age,
+    heightCm: profile.heightCm,
+    weightKg: profile.currentWeightKg,
+    activityLevel: profile.activityLevel,
+    goalType: profile.goalType,
+  });
+
+  // 7-day calendar strip ending on todayKey
   const weekDays = useMemo(() => {
     return Array.from({ length: 7 }).map((_, idx) => {
       const dateKey = shiftDateKey(todayKey, idx - 6);
@@ -140,44 +210,32 @@ export function TodayLedgerCard({
     });
   }, [todayKey, selectedDate, loggedDatesSet]);
 
-  // Smart coach subtitle
-  const coachInsight = useMemo(() => {
-    if (isWaterMode) {
-      const remMl = Math.max(0, profile.waterGoalMl - drinkTotals.hydrationMl);
-      return remMl === 0
-        ? "Hidratação diária concluída — excelente ritmo!"
-        : `Faltam ${remMl} ml para atingires a tua meta de hidratação.`;
-    }
+  // Concise coach pulse pill
+  const coachChip = useMemo(() => {
     if (meals.length === 0) {
       return profile.name
-        ? `Olá ${profile.name} — fotografa a tua primeira refeição de ${headingLabel.toLowerCase()}.`
-        : "Fotografa a tua primeira refeição para começar o dia.";
+        ? `Olá ${profile.name} · pronta a fotografar`
+        : "Aponta a câmara à tua 1.ª refeição";
     }
     if (isOver) {
-      return `Ultrapassaste em ${Math.abs(remainingKcal)} kcal — amanhã reequilibramos.`;
+      return `+${Math.abs(remainingKcal)} kcal acima da meta`;
     }
-    if (remainingProtein === 0 && remainingKcal <= 250) {
-      return "Meta de proteína batida e calorias no ponto certo!";
+    if (remainingProtein === 0) {
+      return "Proteína cumprida · ritmo excelente";
     }
-    if (remainingProtein > 0) {
-      return `Faltam ${remainingKcal} kcal e ${remainingProtein}g de proteína para fechar o dia.`;
-    }
-    return `Proteína cumprida! Ainda tens ${remainingKcal} kcal livres hoje.`;
-  }, [
-    isWaterMode,
-    profile.waterGoalMl,
-    profile.name,
-    drinkTotals.hydrationMl,
-    meals.length,
-    headingLabel,
-    isOver,
-    remainingKcal,
-    remainingProtein,
-  ]);
+    return `Faltam ${remainingProtein}g de proteína`;
+  }, [meals.length, profile.name, isOver, remainingKcal, remainingProtein]);
 
-  // Precision Energy Ring geometry (124x124, r=50)
-  const ringRadius = 50;
-  const ringCirc = 2 * Math.PI * ringRadius;
+  // Precision 190° Semi-Circular Horizon Arc Geometry
+  const cx = 160;
+  const cy = 148;
+  const radius = 114;
+  const startDeg = 175;
+  const sweepDeg = 190;
+  const endDeg = startDeg + sweepDeg; // 365
+  const arcPath = describeArc(cx, cy, radius, startDeg, endDeg);
+  const arcLength = (sweepDeg / 360) * 2 * Math.PI * radius;
+
   const kcalRatio = Math.min(
     1,
     Math.max(0, mealTotals.kcal / Math.max(1, effectiveGoal.total))
@@ -185,49 +243,27 @@ export function TodayLedgerCard({
   const kcalPct = Math.round(
     (mealTotals.kcal / Math.max(1, effectiveGoal.total)) * 100
   );
-  const kcalDashOffset = ringCirc * (1 - kcalRatio);
+  const arcDashOffset = arcLength * (1 - kcalRatio);
+  const tipAngle = startDeg + kcalRatio * sweepDeg;
+  const tipPt = polarToCartesian(cx, cy, radius, tipAngle);
 
-  // Tip dot coordinates on the circular arc (starting at -90deg)
-  const tipAngleRad = (-90 + kcalRatio * 360) * (Math.PI / 180);
-  const tipX = 62 + ringRadius * Math.cos(tipAngleRad);
-  const tipY = 62 + ringRadius * Math.sin(tipAngleRad);
+  // 29 outer precision instrument ticks
+  const dialTicks = useMemo(() => {
+    const count = 29;
+    return Array.from({ length: count }).map((_, idx) => {
+      const frac = idx / (count - 1);
+      const deg = startDeg + frac * sweepDeg;
+      const isMajor = idx % 7 === 0;
+      const inner = polarToCartesian(cx, cy, radius + 12, deg);
+      const outer = polarToCartesian(cx, cy, radius + (isMajor ? 20 : 16), deg);
+      return { idx, frac, isMajor, inner, outer };
+    });
+  }, []);
 
-  const waterRatio = Math.min(
-    1,
-    Math.max(0, drinkTotals.hydrationMl / Math.max(1, profile.waterGoalMl))
-  );
-  const waterDashOffset = ringCirc * (1 - waterRatio);
-
-  const protPct = Math.min(
+  const waterPct = Math.min(
     100,
-    Math.round((mealTotals.protein / Math.max(1, profile.proteinGoal)) * 100)
+    Math.round((drinkTotals.hydrationMl / Math.max(1, profile.waterGoalMl)) * 100)
   );
-  const carbsPct = Math.min(
-    100,
-    Math.round((mealTotals.carbs / Math.max(1, profile.carbsGoal)) * 100)
-  );
-  const fatPct = Math.min(
-    100,
-    Math.round((mealTotals.fat / Math.max(1, profile.fatGoal)) * 100)
-  );
-
-  // Calorie macro split ribbon
-  const macroKcalSum = Math.max(
-    1,
-    mealTotals.protein * 4 + mealTotals.carbs * 4 + mealTotals.fat * 9
-  );
-  const protShare = Math.round(((mealTotals.protein * 4) / macroKcalSum) * 100);
-  const carbsShare = Math.round(((mealTotals.carbs * 4) / macroKcalSum) * 100);
-  const fatShare = Math.max(0, 100 - protShare - carbsShare);
-
-  const { bmr, tdee } = calculateGoals({
-    sex: profile.sex,
-    age: profile.age,
-    heightCm: profile.heightCm,
-    weightKg: profile.currentWeightKg,
-    activityLevel: profile.activityLevel,
-    goalType: profile.goalType,
-  });
 
   function openMealEditor(meal: MealEntry) {
     const normalizedIngredients =
@@ -260,24 +296,53 @@ export function TodayLedgerCard({
     });
   }
 
-  function cycleRingDisplay() {
-    setRingDisplayMode((prev) =>
+  function cycleDialMode() {
+    setDialMode((prev) =>
       prev === "remaining"
         ? "consumed"
         : prev === "consumed"
-          ? "percent"
+          ? "plan"
           : "remaining"
     );
   }
 
   return (
     <>
-      <div className="kalo-topbar">
-        <KaloLogo size={31} showWordmark wordmarkTone="dark" />
+      {/* Minimal Horizon Top Chrome */}
+      <header className="horizon-topbar">
+        <KaloLogo size={28} showWordmark wordmarkTone="dark" />
+
+        <button
+          id="btn-date-drawer"
+          type="button"
+          className={`date-dropdown-pill ${calendarOpen ? "open" : ""}`}
+          onClick={() => setCalendarOpen((v) => !v)}
+          aria-expanded={calendarOpen}
+          aria-label="Selecionar data no calendário"
+        >
+          {!isToday && (
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: "50%",
+                background: "#FF542E",
+              }}
+            />
+          )}
+          <span>{headingLabel}</span>
+          <ChevronDown
+            size={13}
+            style={{
+              transform: calendarOpen ? "rotate(180deg)" : "none",
+              transition: "transform 0.18s ease",
+            }}
+          />
+        </button>
 
         <div className="topbar-actions">
           <div className="streak-pill mono" title="Dias consecutivos">
-            <Flame size={13} fill="currentColor" />
+            <Flame size={12} fill="currentColor" />
             <span>{profile.streakDays}d</span>
           </div>
           <button
@@ -288,7 +353,7 @@ export function TodayLedgerCard({
             title="Lembretes de refeições"
             aria-label="Lembretes de refeições"
           >
-            <Bell size={13} />
+            <Bell size={14} />
             {activeRemindersCount > 0 && <span className="reminder-dot-badge" />}
           </button>
           <button
@@ -297,553 +362,535 @@ export function TodayLedgerCard({
             className="icon-chip-light"
             onClick={onOpenRules}
             title="Configurar plano TMB/TDEE e regras"
+            aria-label="Configurar plano TMB/TDEE e regras"
           >
-            <SlidersHorizontal size={13} />
-            <span>Plano</span>
+            <SlidersHorizontal size={14} />
           </button>
         </div>
-      </div>
+      </header>
 
-      <section className="today-section" aria-label="Resumo diário">
-        {/* Editorial Heading + Live Coach Pulse */}
-        <header className="editorial-day-head">
-          <div className="editorial-title-row">
-            <h1 className="ledger-title">{headingLabel}</h1>
-            {isWaterMode && <span className="ledger-mode-tag water">Água</span>}
-            {isFastingMode && <span className="ledger-mode-tag fasting">Jejum</span>}
-            {!isToday && (
+      {/* Collapsible 7-Day Calendar Drawer */}
+      {calendarOpen && (
+        <div className="week-drawer">
+          <div className="week-ribbon" role="tablist" aria-label="Selecionar dia">
+            {weekDays.map((d) => (
               <button
+                key={d.dateKey}
                 type="button"
-                className="jump-today-pill"
-                onClick={() => onSelectDate(todayKey)}
+                role="tab"
+                aria-selected={d.isSelected}
+                className={`week-day-pill ${d.isSelected ? "selected" : ""}`}
+                onClick={() => {
+                  onSelectDate(d.dateKey);
+                  setCalendarOpen(false);
+                }}
               >
-                Voltar a Hoje
+                <span className="week-day-name">{d.dayName}</span>
+                <span className="week-day-num mono">{d.dayNum}</span>
+                <span
+                  className={`week-day-dot ${d.hasLogs ? "logged" : ""}`}
+                  aria-hidden="true"
+                />
               </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <section className="today-section" aria-label="Resumo energético diário">
+        {/* SIGNATURE HORIZON COCKPIT: Semi-Circular Arc + 3 Rising Macro Vials */}
+        <div className="horizon-cockpit">
+          <button
+            id="cockpit-arc-toggle"
+            type="button"
+            className="cockpit-arc-btn"
+            onClick={cycleDialMode}
+            title="Toca para alternar Restantes / Consumidas / TMB·TDEE"
+          >
+            <svg
+              className="cockpit-arc-svg"
+              viewBox="0 0 320 162"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient
+                  id="horizonArcGrad"
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="0%"
+                >
+                  <stop offset="0%" stopColor="#10B981" />
+                  <stop offset="56%" stopColor="#F59E0B" />
+                  <stop offset="100%" stopColor="#FF542E" />
+                </linearGradient>
+              </defs>
+
+              {/* Outer calibrated instrument tick marks */}
+              {dialTicks.map((t) => {
+                const active = t.frac <= kcalRatio && kcalRatio > 0.01;
+                return (
+                  <line
+                    key={t.idx}
+                    x1={t.inner.x}
+                    y1={t.inner.y}
+                    x2={t.outer.x}
+                    y2={t.outer.y}
+                    stroke={
+                      active
+                        ? isOver
+                          ? "#FF542E"
+                          : "#0D0F14"
+                        : t.isMajor
+                          ? "rgba(13,15,20,0.2)"
+                          : "rgba(13,15,20,0.09)"
+                    }
+                    strokeWidth={t.isMajor ? 2 : 1.3}
+                    strokeLinecap="round"
+                  />
+                );
+              })}
+
+              {/* Background precision arc track */}
+              <path
+                d={arcPath}
+                fill="none"
+                stroke="#ECEEF2"
+                strokeWidth="15"
+                strokeLinecap="round"
+              />
+
+              {/* Active animated energy sweep */}
+              <path
+                d={arcPath}
+                fill="none"
+                stroke={isOver ? "#FF542E" : "url(#horizonArcGrad)"}
+                strokeWidth="15"
+                strokeLinecap="round"
+                strokeDasharray={arcLength}
+                strokeDashoffset={arcDashOffset}
+                style={{
+                  transition:
+                    "stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1)",
+                }}
+              />
+
+              {/* Luminous indicator tip node */}
+              {kcalRatio > 0.02 && (
+                <g>
+                  <circle
+                    cx={tipPt.x}
+                    cy={tipPt.y}
+                    r="10"
+                    fill={isOver ? "rgba(255,84,46,0.22)" : "rgba(13,15,20,0.1)"}
+                  />
+                  <circle
+                    cx={tipPt.x}
+                    cy={tipPt.y}
+                    r="5.5"
+                    fill="#FFFFFF"
+                    stroke={isOver ? "#FF542E" : "#0D0F14"}
+                    strokeWidth="2.8"
+                  />
+                </g>
+              )}
+            </svg>
+
+            <div className="cockpit-center-readout">
+              {dialMode === "remaining" && (
+                <>
+                  <span className={`cockpit-big-num mono ${isOver ? "over" : ""}`}>
+                    <AnimatedNumber value={Math.abs(remainingKcal)} />
+                  </span>
+                  <span className="cockpit-unit-lbl">
+                    {isOver ? "kcal acima" : "kcal restantes"}
+                  </span>
+                  <span
+                    className="mono"
+                    style={{
+                      marginTop: 4,
+                      fontSize: "0.7rem",
+                      fontWeight: 600,
+                      color: "#525969",
+                    }}
+                  >
+                    <AnimatedNumber value={mealTotals.kcal} /> / {effectiveGoal.total}
+                  </span>
+                </>
+              )}
+
+              {dialMode === "consumed" && (
+                <>
+                  <span className="cockpit-big-num mono">
+                    <AnimatedNumber value={mealTotals.kcal} />
+                  </span>
+                  <span className="cockpit-unit-lbl">
+                    consumidas ({kcalPct}%)
+                  </span>
+                  <span
+                    className="mono"
+                    style={{
+                      marginTop: 4,
+                      fontSize: "0.7rem",
+                      fontWeight: 600,
+                      color: "#525969",
+                    }}
+                  >
+                    Meta {effectiveGoal.total} kcal
+                  </span>
+                </>
+              )}
+
+              {dialMode === "plan" && (
+                <>
+                  <span className="cockpit-big-num mono">{tdee}</span>
+                  <span className="cockpit-unit-lbl">TDEE diário</span>
+                  <span
+                    className="mono"
+                    style={{
+                      marginTop: 4,
+                      fontSize: "0.7rem",
+                      fontWeight: 600,
+                      color: "#525969",
+                    }}
+                  >
+                    TMB {bmr} · Meta {effectiveGoal.base}
+                  </span>
+                </>
+              )}
+            </div>
+          </button>
+
+          {/* Context pills */}
+          <div className="cockpit-meta-row">
+            <span className="cockpit-meta-pill coach">
+              <Sparkles
+                size={11}
+                style={{ display: "inline", verticalAlign: "-1.5px", marginRight: 4 }}
+              />
+              {coachChip}
+            </span>
+            {effectiveGoal.rolloverBonus > 0 && (
+              <span className="cockpit-meta-pill rollover mono">
+                +{effectiveGoal.rolloverBonus} ontem
+              </span>
+            )}
+            {effectiveGoal.workoutBonus > 0 && (
+              <span className="cockpit-meta-pill workout mono">
+                +{effectiveGoal.workoutBonus} treino
+              </span>
             )}
           </div>
-          <p className="coach-pulse-line">
-            <Sparkles size={12} color="#D96838" style={{ flexShrink: 0 }} />
-            <span>{coachInsight}</span>
-          </p>
-        </header>
 
-        {/* Interactive 7-Day Calendar Ribbon */}
-        <div className="week-ribbon" role="tablist" aria-label="Selecionar dia">
-          {weekDays.map((d) => (
-            <button
-              key={d.dateKey}
-              type="button"
-              role="tab"
-              aria-selected={d.isSelected}
-              className={`week-day-pill ${d.isSelected ? "selected" : ""} ${
-                d.isToday ? "is-today" : ""
-              }`}
-              onClick={() => onSelectDate(d.dateKey)}
-            >
-              <span className="week-day-name">{d.dayName}</span>
-              <span className="week-day-num mono">{d.dayNum}</span>
-              <span
-                className={`week-day-dot ${d.hasLogs ? "logged" : ""}`}
-                aria-hidden="true"
+          {/* 3 Rising Macro Vials */}
+          <div className="macro-vials-grid" aria-label="Macronutrientes de hoje">
+            <div className="macro-vial">
+              <div
+                className="macro-vial-fill protein"
+                style={{ height: `${Math.max(4, protPct)}%` }}
               />
-            </button>
-          ))}
-        </div>
-
-        {/* Flagship Deep Botanical Forest Vitality Card */}
-        {isWaterMode ? (
-          <div className="forest-hero-card water-mode reveal-stagger-1">
-            <div className="hero-ambient-glow water" aria-hidden="true" />
-            <div className="hero-main-grid">
-              <div className="energy-ring-wrap">
-                <svg width="124" height="124" viewBox="0 0 124 124" aria-hidden="true">
-                  <circle
-                    cx="62"
-                    cy="62"
-                    r={ringRadius}
-                    fill="none"
-                    stroke="rgba(250,247,242,0.12)"
-                    strokeWidth="9.5"
-                  />
-                  <circle
-                    cx="62"
-                    cy="62"
-                    r={ringRadius}
-                    fill="none"
-                    stroke="#56BAF8"
-                    strokeWidth="9.5"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCirc}
-                    strokeDashoffset={waterDashOffset}
-                    transform="rotate(-90 62 62)"
-                    style={{ transition: "stroke-dashoffset 0.45s cubic-bezier(0.22,1,0.36,1)" }}
-                  />
-                </svg>
-                <div className="energy-ring-center">
-                  <span className="energy-ring-num mono">
-                    <AnimatedNumber value={Math.round(waterRatio * 100)} />%
-                  </span>
-                  <span className="energy-ring-lbl">Hidratação</span>
-                </div>
-              </div>
-
-              <div className="hero-macros-col">
-                <div className="hero-consumed-line">
-                  <span>Hidratação efetiva</span>
-                  <strong className="mono">
-                    <AnimatedNumber value={drinkTotals.hydrationMl} /> /{" "}
-                    {profile.waterGoalMl} ml
-                  </strong>
-                </div>
-
-                <div className="hero-macro-row">
-                  <div className="hero-macro-labels">
-                    <span>Ingestão total</span>
-                    <span className="mono">
-                      <strong>
-                        <AnimatedNumber value={drinkTotals.intakeMl} />
-                      </strong>{" "}
-                      ml ({drinkTotals.count})
-                    </span>
-                  </div>
-                  <div className="hero-bar-track">
-                    <div
-                      className="hero-bar-fill water"
-                      style={{ width: `${Math.round(waterRatio * 100)}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="hero-macro-row">
-                  <div className="hero-macro-labels">
-                    <span>Cafeína</span>
-                    <span className="mono">
-                      <strong>
-                        <AnimatedNumber value={drinkTotals.caffeineMg} />
-                      </strong>
-                      /{profile.caffeineLimitMg} mg
-                    </span>
-                  </div>
-                  <div className="hero-bar-track">
-                    <div
-                      className="hero-bar-fill carbs"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.round(
-                            (drinkTotals.caffeineMg / Math.max(1, profile.caffeineLimitMg)) *
-                              100
-                          )
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="forest-hero-card reveal-stagger-1">
-            <div className="hero-ambient-glow" aria-hidden="true" />
-            <div className="hero-main-grid">
-              <button
-                type="button"
-                className="energy-ring-wrap energy-ring-btn"
-                onClick={cycleRingDisplay}
-                title="Toca para alternar Restantes / Consumidas / %"
-              >
-                <svg width="124" height="124" viewBox="0 0 124 124" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="kaloRingGrad" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#F0AE5A" />
-                      <stop offset="55%" stopColor="#E06D3B" />
-                      <stop offset="100%" stopColor="#D95736" />
-                    </linearGradient>
-                  </defs>
-                  {/* Precision dial ticks */}
-                  <circle
-                    cx="62"
-                    cy="62"
-                    r="58"
-                    fill="none"
-                    stroke="rgba(250,247,242,0.1)"
-                    strokeWidth="1.5"
-                    strokeDasharray="2 7"
-                  />
-                  {/* Track */}
-                  <circle
-                    cx="62"
-                    cy="62"
-                    r={ringRadius}
-                    fill="none"
-                    stroke="rgba(250,247,242,0.11)"
-                    strokeWidth="9.5"
-                  />
-                  {/* Active Energy Arc */}
-                  <circle
-                    cx="62"
-                    cy="62"
-                    r={ringRadius}
-                    fill="none"
-                    stroke={isOver ? "#FF7B6B" : "url(#kaloRingGrad)"}
-                    strokeWidth="9.5"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCirc}
-                    strokeDashoffset={kcalDashOffset}
-                    transform="rotate(-90 62 62)"
+              <div className="macro-vial-top">
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <i
                     style={{
-                      transition:
-                        "stroke-dashoffset 0.55s cubic-bezier(0.22,1,0.36,1)",
+                      width: 6,
+                      height: 6,
+                      borderRadius: "50%",
+                      background: "#10B981",
+                      display: "inline-block",
                     }}
                   />
-                  {/* Luminous endpoint dot */}
-                  {kcalRatio > 0.03 && (
-                    <circle
-                      cx={tipX}
-                      cy={tipY}
-                      r="4.2"
-                      fill="#FAF7F2"
-                      stroke={isOver ? "#FF7B6B" : "#E06D3B"}
-                      strokeWidth="2"
-                    />
-                  )}
-                </svg>
-
-                <div className="energy-ring-center">
-                  {ringDisplayMode === "remaining" && (
-                    <>
-                      <span className={`energy-ring-num mono ${isOver ? "over" : ""}`}>
-                        <AnimatedNumber value={Math.abs(remainingKcal)} />
-                      </span>
-                      <span className="energy-ring-lbl">
-                        {isOver ? "kcal acima" : "restantes"}
-                      </span>
-                    </>
-                  )}
-                  {ringDisplayMode === "consumed" && (
-                    <>
-                      <span className="energy-ring-num mono">
-                        <AnimatedNumber value={mealTotals.kcal} />
-                      </span>
-                      <span className="energy-ring-lbl">consumidas</span>
-                    </>
-                  )}
-                  {ringDisplayMode === "percent" && (
-                    <>
-                      <span className="energy-ring-num mono">
-                        <AnimatedNumber value={kcalPct} />%
-                      </span>
-                      <span className="energy-ring-lbl">da meta</span>
-                    </>
-                  )}
-                </div>
-              </button>
-
-              <div className="hero-macros-col">
-                <div className="hero-consumed-line">
-                  <span>Diário</span>
-                  <strong className="mono">
-                    <AnimatedNumber value={mealTotals.kcal} /> / {effectiveGoal.total}{" "}
-                    kcal
-                  </strong>
-                </div>
-
-                <div className="hero-macro-row">
-                  <div className="hero-macro-labels">
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      Proteína
-                      {protPct >= 100 && <Check size={11} color="#68B97F" strokeWidth={3} />}
-                    </span>
-                    <span className="mono">
-                      <strong>
-                        <AnimatedNumber value={mealTotals.protein} />
-                      </strong>
-                      /{profile.proteinGoal}g
-                    </span>
-                  </div>
-                  <div className="hero-bar-track">
-                    <div
-                      className="hero-bar-fill protein"
-                      style={{ width: `${protPct}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="hero-macro-row">
-                  <div className="hero-macro-labels">
-                    <span>Hidratos</span>
-                    <span className="mono">
-                      <strong>
-                        <AnimatedNumber value={mealTotals.carbs} />
-                      </strong>
-                      /{profile.carbsGoal}g
-                    </span>
-                  </div>
-                  <div className="hero-bar-track">
-                    <div
-                      className="hero-bar-fill carbs"
-                      style={{ width: `${carbsPct}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="hero-macro-row">
-                  <div className="hero-macro-labels">
-                    <span>Gorduras</span>
-                    <span className="mono">
-                      <strong>
-                        <AnimatedNumber value={mealTotals.fat} />
-                      </strong>
-                      /{profile.fatGoal}g
-                    </span>
-                  </div>
-                  <div className="hero-bar-track">
-                    <div
-                      className="hero-bar-fill fat"
-                      style={{ width: `${fatPct}%` }}
-                    />
-                  </div>
-                </div>
+                  Proteína
+                </span>
+                {protPct >= 100 ? (
+                  <Check size={12} color="#059669" strokeWidth={3} />
+                ) : (
+                  <span className="mono">{protPct}%</span>
+                )}
+              </div>
+              <div className="macro-vial-mid mono">
+                <AnimatedNumber value={mealTotals.protein} />
+                <span>/{profile.proteinGoal}g</span>
+              </div>
+              <div className="macro-vial-rem mono">
+                {remainingProtein > 0 ? `Faltam ${remainingProtein}g` : "✓ Meta"}
               </div>
             </div>
 
-            {/* Proportional Energy Split Ribbon when meals exist */}
-            {mealTotals.kcal > 0 && (
-              <div className="hero-split-wrap" title="Distribuição calórica de hoje">
-                <div className="hero-split-bar">
-                  <span
-                    style={{ width: `${protShare}%`, background: "#68B97F" }}
+            <div className="macro-vial">
+              <div
+                className="macro-vial-fill carbs"
+                style={{ height: `${Math.max(4, carbsPct)}%` }}
+              />
+              <div className="macro-vial-top">
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <i
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: "50%",
+                      background: "#F59E0B",
+                      display: "inline-block",
+                    }}
                   />
-                  <span
-                    style={{ width: `${carbsShare}%`, background: "#E5A64D" }}
-                  />
-                  <span
-                    style={{ width: `${fatShare}%`, background: "#5CA7E8" }}
-                  />
-                </div>
-                <div className="hero-split-labels mono">
-                  <span>{protShare}% P</span>
-                  <span>{carbsShare}% H</span>
-                  <span>{fatShare}% G</span>
-                </div>
+                  Hidratos
+                </span>
+                {carbsPct >= 100 ? (
+                  <Check size={12} color="#D97706" strokeWidth={3} />
+                ) : (
+                  <span className="mono">{carbsPct}%</span>
+                )}
               </div>
-            )}
+              <div className="macro-vial-mid mono">
+                <AnimatedNumber value={mealTotals.carbs} />
+                <span>/{profile.carbsGoal}g</span>
+              </div>
+              <div className="macro-vial-rem mono">
+                {remainingCarbs > 0 ? `Faltam ${remainingCarbs}g` : "✓ Meta"}
+              </div>
+            </div>
 
-            <div className="hero-footer-strip mono">
-              <span className="hero-bonus-chip">
-                TMB {bmr} · TDEE {tdee}
-              </span>
-              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                {effectiveGoal.rolloverBonus > 0 && (
-                  <span className="hero-bonus-chip rollover">
-                    +{effectiveGoal.rolloverBonus} ontem
-                  </span>
+            <div className="macro-vial">
+              <div
+                className="macro-vial-fill fat"
+                style={{ height: `${Math.max(4, fatPct)}%` }}
+              />
+              <div className="macro-vial-top">
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <i
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: "50%",
+                      background: "#2563EB",
+                      display: "inline-block",
+                    }}
+                  />
+                  Gordura
+                </span>
+                {fatPct >= 100 ? (
+                  <Check size={12} color="#2563EB" strokeWidth={3} />
+                ) : (
+                  <span className="mono">{fatPct}%</span>
                 )}
-                {effectiveGoal.workoutBonus > 0 && (
-                  <span className="hero-bonus-chip workout">
-                    +{effectiveGoal.workoutBonus} treino
-                  </span>
-                )}
+              </div>
+              <div className="macro-vial-mid mono">
+                <AnimatedNumber value={mealTotals.fat} />
+                <span>/{profile.fatGoal}g</span>
+              </div>
+              <div className="macro-vial-rem mono">
+                {remainingFat > 0 ? `Faltam ${remainingFat}g` : "✓ Meta"}
               </div>
             </div>
           </div>
-        )}
+        </div>
 
-        {/* 1-Tap Quick Capture Strip */}
-        <div className="quick-capture-strip reveal-stagger-2">
-          <button
-            id="quick-photo-ia"
-            type="button"
-            className="quick-capture-pill"
-            onClick={() => onOpenAiCapture("camera")}
-          >
-            <span className="quick-capture-icon terracotta">
-              <Camera size={16} />
-            </span>
-            <span>Foto IA</span>
-          </button>
+        {/* Compact Inline Hydration + Barcode + Voice Strip */}
+        <div className="action-hydro-bar">
+          <div className="hydro-inline-pill">
+            <button
+              type="button"
+              className="hydro-inline-info"
+              onClick={onOpenBodyHydration}
+              title="Abrir painel de hidratação e bebidas"
+            >
+              <Droplets size={16} color="#0EA5E9" style={{ flexShrink: 0 }} />
+              <div style={{ minWidth: 0 }}>
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    color: "#0D0F14",
+                    lineHeight: 1.1,
+                  }}
+                >
+                  <AnimatedNumber value={drinkTotals.hydrationMl} />{" "}
+                  <span style={{ color: "#8B92A3", fontWeight: 600 }}>
+                    / {profile.waterGoalMl} ml
+                  </span>
+                </div>
+                <div
+                  style={{
+                    marginTop: 4,
+                    width: 86,
+                    height: 3.5,
+                    borderRadius: 4,
+                    background: "rgba(14,165,233,0.15)",
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${waterPct}%`,
+                      height: "100%",
+                      background: "#0EA5E9",
+                      borderRadius: 4,
+                      transition: "width 0.35s ease",
+                    }}
+                  />
+                </div>
+              </div>
+            </button>
+
+            <button
+              id="quick-water-250"
+              type="button"
+              className="hydro-inline-plus mono"
+              onClick={onQuickWater}
+            >
+              +250ml
+            </button>
+          </div>
 
           <button
             id="quick-barcode"
             type="button"
-            className="quick-capture-pill"
+            className="quick-icon-action"
             onClick={() => onOpenAiCapture("barcode")}
+            title="Ler código de barras"
+            aria-label="Ler código de barras"
           >
-            <span className="quick-capture-icon forest">
-              <Barcode size={16} />
-            </span>
-            <span>Cód. Barras</span>
+            <Barcode size={19} />
           </button>
 
           <button
             id="quick-voice-text"
             type="button"
-            className="quick-capture-pill"
+            className="quick-icon-action"
             onClick={() => onOpenAiCapture("text")}
+            title="Registar por voz ou texto"
+            aria-label="Registar por voz ou texto"
           >
-            <span className="quick-capture-icon amber">
-              <Mic size={16} />
-            </span>
-            <span>Voz / Texto</span>
-          </button>
-
-          <button
-            id="quick-water-330"
-            type="button"
-            className="quick-capture-pill"
-            onClick={onQuickWater}
-          >
-            <span className="quick-capture-icon blue">
-              <Droplets size={16} />
-            </span>
-            <span>+Água</span>
+            <Mic size={18} />
           </button>
         </div>
 
-        {/* Editorial Meals / Drinks Card */}
-        <div className="journal-card reveal-stagger-3">
-          <div className="journal-card-head">
-            <span className="journal-card-title">
-              {isWaterMode ? "Bebidas de hoje" : "Diário de refeições"}
-            </span>
-            <span className="journal-count mono">
-              {isWaterMode ? `${drinks.length} registos` : `${meals.length} registos`}
+        {/* Chronological Meal Timeline Stream */}
+        <div className="timeline-section">
+          <div className="timeline-head">
+            <h2 className="timeline-title">
+              {isToday ? "Refeições de hoje" : `Refeições · ${headingLabel}`}
+            </h2>
+            <span className="timeline-count mono">
+              {meals.length === 0
+                ? "Sem registos"
+                : `${meals.length} ${meals.length === 1 ? "registo" : "registos"}`}
             </span>
           </div>
 
-          <div className="ledger-list">
-            {isWaterMode ? (
-              drinks.length === 0 ? (
-                <div className="journal-empty">
-                  <div className="journal-empty-title">Sem bebidas registadas</div>
-                  <p className="journal-empty-desc">
-                    Toca em Água, Café, Chá ou Sumo abaixo para acompanhar a tua
-                    hidratação e cafeína.
-                  </p>
-                </div>
-              ) : (
-                drinks.map((drink) => (
-                  <div key={drink.id} className="ledger-row">
-                    <span
-                      className="ledger-drink-pill"
-                      style={{ background: drink.color }}
-                    />
-                    <div className="ledger-row-body">
-                      <div className="ledger-row-top">
-                        <span className="ledger-item-title">{drink.name}</span>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteDrink(drink.id)}
-                          title="Remover bebida"
-                          style={{ color: "#86938C", padding: "2px 4px" }}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                      <div className="ledger-item-sub mono">
-                        <span>
-                          <strong>{drink.volumeMl}</strong> ml
-                        </span>
-                        <span>
-                          <strong>{Math.round(drink.hydrationEfficiency * 100)}%</strong>{" "}
-                          hidratação
-                        </span>
-                        {drink.caffeineMg > 0 && (
-                          <span>
-                            <strong>{drink.caffeineMg}</strong> mg cafeína
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )
-            ) : meals.length === 0 ? (
-              <div className="journal-empty">
-                <div className="journal-empty-title">O teu diário está pronto</div>
-                <p className="journal-empty-desc">
-                  Aponta a câmara ao teu prato, lê um código de barras ou testa já
-                  com uma refeição de exemplo.
-                </p>
-                <div className="journal-empty-actions">
+          {meals.length === 0 ? (
+            <>
+              <div className="meal-slots-grid">
+                {EMPTY_MEAL_SLOTS.map(({ id, title, sub, Icon, bg, color }) => (
                   <button
+                    key={id}
                     type="button"
-                    className="empty-cta-primary"
+                    className="meal-slot-card"
                     onClick={() => onOpenAiCapture("camera")}
                   >
-                    <Camera size={14} />
-                    <span>Fotografar refeição</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="empty-cta-secondary"
-                    onClick={onQuickSampleMeal}
-                  >
-                    <ImageIcon size={14} />
-                    <span>Foto exemplo</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              meals.map((meal) => {
-                const { Icon: TimeIcon, bg, color } = getMealTimeIcon(meal.time);
-                return (
-                  <button
-                    key={meal.id}
-                    type="button"
-                    className="ledger-row meal-rich-row"
-                    onClick={() => openMealEditor(meal)}
-                  >
-                    {meal.photoDataUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={meal.photoDataUrl}
-                        alt={meal.title}
-                        className="ledger-photo-thumb"
-                      />
-                    ) : (
-                      <span
-                        className="meal-time-avatar"
-                        style={{ background: bg, color }}
-                        aria-hidden="true"
-                      >
-                        <TimeIcon size={18} />
-                      </span>
-                    )}
-
-                    <div className="ledger-row-body">
-                      <div className="ledger-row-top">
-                        <span className="ledger-item-title">{meal.title}</span>
-                        <span className="meal-kcal-pill mono">{meal.kcal} kcal</span>
-                      </div>
-                      <div className="ledger-item-sub mono">
-                        <span className="macro-dot-chip">
-                          <i style={{ background: "#489B66" }} />
-                          <strong>{meal.protein}g</strong> P
-                        </span>
-                        <span className="macro-dot-chip">
-                          <i style={{ background: "#E09A3A" }} />
-                          <strong>{meal.carbs}g</strong> H
-                        </span>
-                        <span className="macro-dot-chip">
-                          <i style={{ background: "#468AC7" }} />
-                          <strong>{meal.fat}g</strong> G
-                        </span>
-                        <span className="ledger-item-time" style={{ marginLeft: "auto" }}>
-                          {meal.time}
-                        </span>
-                      </div>
+                    <span
+                      className="meal-slot-icon"
+                      style={{ background: bg, color }}
+                    >
+                      <Icon size={17} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="meal-slot-title">{title}</div>
+                      <div className="meal-slot-sub mono">{sub}</div>
                     </div>
-                    <ChevronRight size={14} color="#9BA8A1" />
                   </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="sample-meal-banner"
+                onClick={onQuickSampleMeal}
+              >
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <ImageIcon size={15} color="#FF542E" />
+                  <span>Testar IA com prato exemplo (Salmão)</span>
+                </span>
+                <ChevronRight size={15} color="#929AB0" />
+              </button>
+            </>
+          ) : (
+            <div className="timeline-stream">
+              {meals.map((meal) => {
+                const { Icon: TimeIcon, bg, color } = getMealTimeIcon(meal.time);
+                const mSum = Math.max(
+                  1,
+                  meal.protein * 4 + meal.carbs * 4 + meal.fat * 9
                 );
-              })
-            )}
-          </div>
+                const pW = Math.round(((meal.protein * 4) / mSum) * 100);
+                const cW = Math.round(((meal.carbs * 4) / mSum) * 100);
+                const fW = Math.max(0, 100 - pW - cW);
+
+                return (
+                  <div key={meal.id} className="timeline-item-wrap">
+                    <span className="timeline-node" aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="timeline-card"
+                      onClick={() => openMealEditor(meal)}
+                    >
+                      {meal.photoDataUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={meal.photoDataUrl}
+                          alt={meal.title}
+                          className="ledger-photo-thumb"
+                        />
+                      ) : (
+                        <span
+                          className="meal-time-avatar"
+                          style={{ background: bg, color }}
+                          aria-hidden="true"
+                        >
+                          <TimeIcon size={18} />
+                        </span>
+                      )}
+
+                      <div className="timeline-card-body">
+                        <div className="timeline-card-top">
+                          <span className="ledger-item-title">{meal.title}</span>
+                          <span className="meal-kcal-pill mono">
+                            {meal.kcal} kcal
+                          </span>
+                        </div>
+
+                        <div className="meal-micro-bar" aria-hidden="true">
+                          <span style={{ width: `${pW}%`, background: "#10B981" }} />
+                          <span style={{ width: `${cW}%`, background: "#F59E0B" }} />
+                          <span style={{ width: `${fW}%`, background: "#2563EB" }} />
+                        </div>
+
+                        <div className="ledger-item-sub mono">
+                          <span>
+                            <strong>{meal.protein}g</strong> P
+                          </span>
+                          <span>
+                            <strong>{meal.carbs}g</strong> H
+                          </span>
+                          <span>
+                            <strong>{meal.fat}g</strong> G
+                          </span>
+                          <span className="ledger-item-time">{meal.time}</span>
+                        </div>
+                      </div>
+
+                      <ChevronRight size={14} color="#8B92A3" style={{ flexShrink: 0 }} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Editable Meal Detail Sheet */}
+      {/* Editable Meal Detail Sheet (Obsidian Dark) */}
       {editingMeal && (
         <div
           className="sheet-backdrop"
@@ -861,7 +908,7 @@ export function TodayLedgerCard({
                     width: 10,
                     height: 10,
                     borderRadius: "50%",
-                    background: editingMeal.accentColor,
+                    background: editingMeal.accentColor || "#FF542E",
                     flexShrink: 0,
                   }}
                 />
@@ -898,13 +945,13 @@ export function TodayLedgerCard({
                 <strong>{editingMeal.kcal}</strong> kcal
               </span>
               <span>
+                <strong>{editingMeal.protein}g</strong> proteína
+              </span>
+              <span>
                 <strong>{editingMeal.carbs}g</strong> hidratos
               </span>
               <span>
                 <strong>{editingMeal.fat}g</strong> gordura
-              </span>
-              <span>
-                <strong>{editingMeal.protein}g</strong> proteína
               </span>
             </div>
 
@@ -944,7 +991,7 @@ export function TodayLedgerCard({
                 <button
                   type="button"
                   className="studio-tab"
-                  style={{ height: 40, background: "#1A2D26", color: "#FAF7F2" }}
+                  style={{ height: 40, background: "#181B24", color: "#FAFBFC" }}
                   onClick={() => {
                     onDuplicateMeal(editingMeal);
                     setEditingMeal(null);
@@ -957,7 +1004,7 @@ export function TodayLedgerCard({
                 <button
                   type="button"
                   className="studio-tab"
-                  style={{ height: 40, background: "#1A2D26", color: "#FAF7F2" }}
+                  style={{ height: 40, background: "#181B24", color: "#FAFBFC" }}
                   onClick={() => {
                     onSaveToPantry(editingMeal);
                   }}
@@ -975,9 +1022,9 @@ export function TodayLedgerCard({
                   style={{
                     height: 40,
                     borderRadius: 10,
-                    background: "rgba(214, 75, 69, 0.16)",
-                    color: "#ffb4b0",
-                    border: "1px solid rgba(214, 75, 69, 0.3)",
+                    background: "rgba(239, 68, 68, 0.16)",
+                    color: "#fca5a5",
+                    border: "1px solid rgba(239, 68, 68, 0.3)",
                     fontWeight: 700,
                     fontSize: "0.75rem",
                     display: "inline-flex",

@@ -1,11 +1,11 @@
 {
-  "name": "Kalo — Controlo de Calorias com IA",
+  "name": "Kalo — Nutrição Inteligente com IA",
   "short_name": "Kalo",
-  "description": "Tira uma foto, lê o código de barras ou escreve o que comes. A Kalo calcula calorias, macros, hidratação e guia o teu objetivo.",
+  "description": "Tira uma foto, lê o código de barras ou descreve o que comes. A Kalo calcula TMB/TDEE, calorias, macros e hidratação em segundos.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F7F4EE",
-  "theme_color": "#142720",
+  "background_color": "#F3F4F6",
+  "theme_color": "#0D0F14",
   "orientation": "portrait",
   "icons": [
     {

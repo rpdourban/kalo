@@ -426,7 +426,7 @@ export function AiLoggerSheet({
 
         <div className="sheet-top-bar">
           <div className="sheet-title-badge">
-            <Sparkles size={16} color="#e87d1e" />
+            <Sparkles size={16} color="#FF542E" />
             <span>Registar</span>
             <button
               type="button"
@@ -654,10 +654,10 @@ export function AiLoggerSheet({
               <Loader2 size={16} className="spin" />
             </div>
             <div>
-              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "#FAF7F2" }}>
+              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "#FAFBFC" }}>
                 Gemini 3.5 Flash a analisar
               </div>
-              <div style={{ fontSize: "0.74rem", color: "#9CB2A8", marginTop: 2 }}>
+              <div style={{ fontSize: "0.74rem", color: "#929AB0", marginTop: 2 }}>
                 {SCAN_STAGES[scanStageIdx]}
               </div>
             </div>
@@ -692,7 +692,7 @@ export function AiLoggerSheet({
                   marginBottom: 8,
                 }}
               >
-                <strong className="display" style={{ fontSize: "1.12rem", fontWeight: 600 }}>
+                <strong className="display" style={{ fontSize: "1.12rem", fontWeight: 700 }}>
                   {result.title}
                 </strong>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
@@ -728,9 +728,9 @@ export function AiLoggerSheet({
                   </div>
                 </div>
                 <div className="ai-ratio-bar">
-                  <span style={{ width: `${pShare}%`, background: "#68B97F" }} />
-                  <span style={{ width: `${cShare}%`, background: "#E5A64D" }} />
-                  <span style={{ width: `${fShare}%`, background: "#5CA7E8" }} />
+                  <span style={{ width: `${pShare}%`, background: "#10B981" }} />
+                  <span style={{ width: `${cShare}%`, background: "#F59E0B" }} />
+                  <span style={{ width: `${fShare}%`, background: "#2563EB" }} />
                 </div>
               </div>
 
