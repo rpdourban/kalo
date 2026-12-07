@@ -1,0 +1,10 @@
+{
+  "name": "Kalo — Controlo de Calorias com IA",
+  "short_name": "Kalo",
+  "description": "Tira uma foto, fala ou escreve o que comes. A IA calcula calorias, macros, hidratação e cafeína em segundos.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e0f11",
+  "theme_color": "#0e0f11",
+  "orientation": "portrait"
+}

@@ -1,0 +1,531 @@
+"use client";
+
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Footprints,
+  Minus,
+  RefreshCw,
+} from "lucide-react";
+import { useState } from "react";
+import { calculateGoals } from "@/lib/nutrition";
+import type { ActivityLevel, GoalType, Sex, UserProfile } from "@/types/kalo";
+
+interface RulesOnboardingModalProps {
+  profile: UserProfile;
+  onSave: (updated: UserProfile) => void;
+  onClose: () => void;
+}
+
+export function RulesOnboardingModal({
+  profile,
+  onSave,
+  onClose,
+}: RulesOnboardingModalProps) {
+  const [step, setStep] = useState<1 | 2 | 3>(2);
+  const [sex, setSex] = useState<Sex>(profile.sex);
+  const [age, setAge] = useState(profile.age);
+  const [heightCm, setHeightCm] = useState(profile.heightCm);
+  const [weightKg, setWeightKg] = useState(profile.currentWeightKg);
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
+    profile.activityLevel
+  );
+  const [goalType, setGoalType] = useState<GoalType>(profile.goalType);
+  const [rollover, setRollover] = useState(profile.rolloverUnusedKcal);
+  const [addBurned, setAddBurned] = useState(profile.addBurnedKcal);
+
+  const computed = calculateGoals({
+    sex,
+    age,
+    heightCm,
+    weightKg,
+    activityLevel,
+    goalType,
+  });
+
+  const simBase = computed.baseKcalGoal;
+  const simUnused = profile.yesterdayUnusedKcal || 169;
+  const simWorkout = 280;
+
+  function finish() {
+    onSave({
+      ...profile,
+      sex,
+      age,
+      heightCm,
+      currentWeightKg: weightKg,
+      activityLevel,
+      goalType,
+      baseKcalGoal: computed.baseKcalGoal,
+      carbsGoal: computed.carbsGoal,
+      proteinGoal: computed.proteinGoal,
+      fatGoal: computed.fatGoal,
+      waterGoalMl: computed.waterGoalMl,
+      rolloverUnusedKcal: rollover,
+      addBurnedKcal: addBurned,
+      onboardingCompleted: true,
+    });
+    onClose();
+  }
+
+  return (
+    <div
+      className="sheet-backdrop"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Configurar regras e metas"
+    >
+      <div className="rules-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="rules-progress-bar">
+          <button
+            type="button"
+            className="sheet-close-btn"
+            onClick={() => {
+              if (step === 1) onClose();
+              else setStep((s) => (s === 3 ? 2 : 1));
+            }}
+            aria-label="Voltar"
+          >
+            <ChevronLeft size={18} />
+          </button>
+
+          <div className="rules-track">
+            <div
+              className="rules-track-fill"
+              style={{ width: `${(step / 3) * 100}%` }}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setStep(step === 1 ? 2 : step === 2 ? 3 : 1)}
+            style={{ fontSize: "0.74rem", color: "#989da6", fontWeight: 600 }}
+          >
+            {step}/3
+          </button>
+        </div>
+
+        {/* STEP 1: Profile & Goal Calculator */}
+        {step === 1 && (
+          <>
+            <h2 className="rules-heading">O teu objetivo diário</h2>
+            <p className="rules-subtitle">
+              Calculamos automaticamente calorias e macros pela fórmula Mifflin-St
+              Jeor.
+            </p>
+
+            <div className="sim-card">
+              <div className="sim-goal-row" style={{ marginBottom: 4 }}>
+                <span className="sim-big-kcal mono">
+                  {computed.baseKcalGoal} <small style={{ fontSize: "0.9rem", color: "#989da6" }}>kcal</small>
+                </span>
+                <span className="sim-bonus-pill green mono">
+                  {computed.proteinGoal}g prot
+                </span>
+              </div>
+              <div className="mono" style={{ fontSize: "0.74rem", color: "#989da6" }}>
+                Hidratos {computed.carbsGoal}g · Gorduras {computed.fatGoal}g · Água{" "}
+                {computed.waterGoalMl} ml
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="field-group">
+                <label className="field-label" htmlFor="prof-sex">Sexo</label>
+                <select
+                  id="prof-sex"
+                  className="field-input"
+                  value={sex}
+                  onChange={(e) => setSex(e.target.value as Sex)}
+                >
+                  <option value="male">Masculino</option>
+                  <option value="female">Feminino</option>
+                </select>
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="prof-age">Idade</label>
+                <input
+                  id="prof-age"
+                  className="field-input mono"
+                  type="number"
+                  value={age}
+                  onChange={(e) => setAge(Number(e.target.value) || 25)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="prof-height">Altura (cm)</label>
+                <input
+                  id="prof-height"
+                  className="field-input mono"
+                  type="number"
+                  value={heightCm}
+                  onChange={(e) => setHeightCm(Number(e.target.value) || 175)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="prof-weight">Peso (kg)</label>
+                <input
+                  id="prof-weight"
+                  className="field-input mono"
+                  type="number"
+                  step="0.1"
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(Number(e.target.value) || 70)}
+                />
+              </div>
+            </div>
+
+            <div className="form-grid">
+              <div className="field-group">
+                <label className="field-label" htmlFor="prof-act">Atividade</label>
+                <select
+                  id="prof-act"
+                  className="field-input"
+                  value={activityLevel}
+                  onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
+                >
+                  <option value="sedentary">Sedentário</option>
+                  <option value="light">Leve (1-3x/sem)</option>
+                  <option value="moderate">Moderado (3-5x/sem)</option>
+                  <option value="active">Ativo (6-7x/sem)</option>
+                </select>
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="prof-goal">Objetivo</label>
+                <select
+                  id="prof-goal"
+                  className="field-input"
+                  value={goalType}
+                  onChange={(e) => setGoalType(e.target.value as GoalType)}
+                >
+                  <option value="lose">Perder gordura</option>
+                  <option value="maintain">Manter peso</option>
+                  <option value="gain">Ganhar massa</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="primary-cta-btn"
+              style={{ marginTop: "auto" }}
+              onClick={() => setStep(2)}
+            >
+              Continuar para regras
+            </button>
+          </>
+        )}
+
+        {/* STEP 2: Rollover Unused Calories (Matches IMG_3493.PNG) */}
+        {step === 2 && (
+          <>
+            <h2 className="rules-heading">Acumular calorias não usadas?</h2>
+            <p className="rules-subtitle">O que sobra hoje passa para amanhã.</p>
+
+            <div className="sim-card">
+              <div className="sim-top-row">
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span className="sim-icon-box blue">
+                    <RefreshCw size={17} />
+                  </span>
+                  <div>
+                    <div style={{ fontSize: "0.86rem", fontWeight: 700 }}>
+                      Ontem{" "}
+                      <span
+                        className="mono"
+                        style={{ color: "#989da6", fontWeight: 500 }}
+                      >
+                        {simBase - simUnused} de {simBase}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className="mono"
+                  style={{ fontSize: "0.78rem", color: "#2ea5ff", fontWeight: 700 }}
+                >
+                  {simUnused} kcal restantes
+                </span>
+              </div>
+
+              <div style={{ fontSize: "0.76rem", color: "#989da6", marginBottom: 6 }}>
+                Meta de hoje
+              </div>
+
+              <div className="sim-goal-row">
+                <span className="sim-big-kcal mono">
+                  {rollover ? simBase + simUnused : simBase}{" "}
+                  <small style={{ fontSize: "0.9rem", color: "#989da6" }}>kcal</small>
+                </span>
+                {rollover && (
+                  <span className="sim-bonus-pill blue mono">+{simUnused}</span>
+                )}
+              </div>
+
+              <div className="sim-bar-wrap">
+                <div className="sim-bar-base" />
+                {rollover && <div className="sim-bar-extra blue" />}
+              </div>
+
+              <div
+                className="mono"
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "0.72rem",
+                  color: "#989da6",
+                  paddingBottom: 12,
+                  borderBottom: "1px solid rgba(255,255,255,0.08)",
+                  marginBottom: 12,
+                }}
+              >
+                <span>● {simBase} base</span>
+                <span style={{ color: "#2ea5ff" }}>
+                  ● +{simUnused} de ontem
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "0.78rem",
+                  color: "#989da6",
+                }}
+              >
+                <span>Sem acumular</span>
+                <span className="mono" style={{ color: "#f5f6f8", fontWeight: 700 }}>
+                  {simBase} kcal
+                </span>
+              </div>
+              <div className="sim-bar-muted" />
+            </div>
+
+            <div className="choice-stack">
+              <button
+                type="button"
+                className={`choice-card ${rollover ? "selected-blue" : ""}`}
+                onClick={() => setRollover(true)}
+              >
+                <span className="sim-icon-box blue">
+                  <RefreshCw size={17} />
+                </span>
+                <div style={{ flex: 1 }}>
+                  <div className="choice-title">Sim, acumular</div>
+                  <div className="choice-desc">
+                    Come menos hoje, tens mais amanhã
+                  </div>
+                </div>
+                {rollover ? (
+                  <span
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: "50%",
+                      background: "#2ea5ff",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Check size={14} strokeWidth={3} />
+                  </span>
+                ) : (
+                  <ChevronRight size={16} color="#989da6" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`choice-card ${!rollover ? "selected-neutral" : ""}`}
+                onClick={() => setRollover(false)}
+              >
+                <span
+                  className="sim-icon-box"
+                  style={{ background: "rgba(255,255,255,0.12)" }}
+                >
+                  <Minus size={17} />
+                </span>
+                <div style={{ flex: 1 }}>
+                  <div className="choice-title">Não, recomeçar todos os dias</div>
+                  <div className="choice-desc">Cada dia começa do zero</div>
+                </div>
+                {!rollover ? (
+                  <Check size={16} color="#ffffff" />
+                ) : (
+                  <ChevronRight size={16} color="#989da6" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="primary-cta-btn"
+                onClick={() => setStep(3)}
+              >
+                Seguinte
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* STEP 3: Add Burned Calories from Workouts (Matches IMG_3494.PNG) */}
+        {step === 3 && (
+          <>
+            <h2 className="rules-heading">
+              Adicionar calorias queimadas à sua meta?
+            </h2>
+            <p className="rules-subtitle">
+              Um treino aumenta a meta desse dia.
+            </p>
+
+            <div className="sim-card">
+              <div className="sim-top-row">
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span className="sim-icon-box green">
+                    <Footprints size={17} />
+                  </span>
+                  <div>
+                    <div style={{ fontSize: "0.86rem", fontWeight: 700 }}>
+                      Corrida matinal{" "}
+                      <span
+                        className="mono"
+                        style={{ color: "#989da6", fontWeight: 500 }}
+                      >
+                        30 min
+                      </span>
+                    </div>
+                    <div
+                      className="mono"
+                      style={{ fontSize: "0.75rem", color: "#77c051", fontWeight: 700 }}
+                    >
+                      {simWorkout} kcal queimadas
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ fontSize: "0.76rem", color: "#989da6", marginBottom: 6 }}>
+                Meta de hoje
+              </div>
+
+              <div className="sim-goal-row">
+                <span className="sim-big-kcal mono">
+                  {addBurned ? simBase + simWorkout : simBase}{" "}
+                  <small style={{ fontSize: "0.9rem", color: "#989da6" }}>kcal</small>
+                </span>
+                {addBurned && (
+                  <span className="sim-bonus-pill green mono">+{simWorkout}</span>
+                )}
+              </div>
+
+              <div className="sim-bar-wrap">
+                <div className="sim-bar-base" />
+                {addBurned && <div className="sim-bar-extra green" />}
+              </div>
+
+              <div
+                className="mono"
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "0.72rem",
+                  color: "#989da6",
+                  paddingBottom: 12,
+                  borderBottom: "1px solid rgba(255,255,255,0.08)",
+                  marginBottom: 12,
+                }}
+              >
+                <span>● {simBase} base</span>
+                <span style={{ color: "#77c051" }}>
+                  ● +{simWorkout} da tua corrida
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "0.78rem",
+                  color: "#989da6",
+                }}
+              >
+                <span>Dia de descanso</span>
+                <span className="mono" style={{ color: "#f5f6f8", fontWeight: 700 }}>
+                  {simBase} kcal
+                </span>
+              </div>
+              <div className="sim-bar-muted" />
+            </div>
+
+            <div className="choice-stack">
+              <button
+                type="button"
+                className={`choice-card ${addBurned ? "selected-green" : ""}`}
+                onClick={() => setAddBurned(true)}
+              >
+                <span className="sim-icon-box green">
+                  <Flame size={17} />
+                </span>
+                <div style={{ flex: 1 }}>
+                  <div className="choice-title">Sim, adicionar</div>
+                  <div className="choice-desc">A meta cresce a cada treino</div>
+                </div>
+                {addBurned ? (
+                  <span
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: "50%",
+                      background: "#77c051",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Check size={14} strokeWidth={3} />
+                  </span>
+                ) : (
+                  <ChevronRight size={16} color="#989da6" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`choice-card ${!addBurned ? "selected-neutral" : ""}`}
+                onClick={() => setAddBurned(false)}
+              >
+                <span
+                  className="sim-icon-box"
+                  style={{ background: "rgba(255,255,255,0.12)" }}
+                >
+                  <Minus size={17} />
+                </span>
+                <div style={{ flex: 1 }}>
+                  <div className="choice-title">Não, manter fixa</div>
+                  <div className="choice-desc">A mesma meta todos os dias</div>
+                </div>
+                {!addBurned ? (
+                  <Check size={16} color="#ffffff" />
+                ) : (
+                  <ChevronRight size={16} color="#989da6" />
+                )}
+              </button>
+
+              <button
+                id="btn-save-rules"
+                type="button"
+                className="primary-cta-btn"
+                onClick={finish}
+              >
+                Aplicar regras
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
