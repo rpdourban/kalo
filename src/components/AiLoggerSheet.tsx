@@ -13,7 +13,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ensureIngredientDensity, sumIngredients } from "@/lib/nutrition";
 import type {
   AiAnalysisResult,
@@ -22,6 +22,31 @@ import type {
 } from "@/types/kalo";
 import { IngredientEditorList } from "./IngredientEditorList";
 import { LiveCameraPanel } from "./LiveCameraPanel";
+
+function getMealQualityBadge(result: AiAnalysisResult): {
+  label: string;
+  tone: "protein" | "balanced" | "light" | "energy";
+} {
+  const protKcal = result.protein * 4;
+  const total = Math.max(1, result.kcal);
+  const protRatio = protKcal / total;
+  if (result.protein >= 26 || protRatio >= 0.28) {
+    return { label: "Rico em proteína", tone: "protein" };
+  }
+  if (result.kcal <= 260) {
+    return { label: "Leve & fresco", tone: "light" };
+  }
+  if (result.carbs * 4 >= total * 0.5) {
+    return { label: "Energético", tone: "energy" };
+  }
+  return { label: "Equilibrado", tone: "balanced" };
+}
+
+const SCAN_STAGES = [
+  "A identificar alimentos e ingredientes...",
+  "A estimar porções em gramas...",
+  "A calcular calorias e macronutrientes...",
+];
 
 interface AiLoggerSheetProps {
   geminiApiKey?: string;
@@ -106,12 +131,25 @@ export function AiLoggerSheet({
   const [photoPreview, setPhotoPreview] = useState<string | undefined>();
   const [source, setSource] = useState<"photo" | "voice" | "text">("photo");
   const [loading, setLoading] = useState(false);
+  const [scanStageIdx, setScanStageIdx] = useState(0);
   const [elapsedSec, setElapsedSec] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AiAnalysisResult | null>(null);
   const [showIngredients, setShowIngredients] = useState(true);
   const [refinementText, setRefinementText] = useState("");
+
+  useEffect(() => {
+    if (!loading) return;
+    const t0 = window.setTimeout(() => setScanStageIdx(0), 0);
+    const id = window.setInterval(() => {
+      setScanStageIdx((prev) => (prev + 1) % SCAN_STAGES.length);
+    }, 1200);
+    return () => {
+      window.clearTimeout(t0);
+      window.clearInterval(id);
+    };
+  }, [loading]);
 
   // Packaged food / barcode search state
   const [productQuery, setProductQuery] = useState("");
@@ -588,14 +626,22 @@ export function AiLoggerSheet({
           </>
         )}
 
-        {/* Photo preview during loading or result */}
+        {/* Photo preview with live AI scanner beam while analyzing */}
         {photoPreview && (loading || result) && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={photoPreview}
-            alt="Pré-visualização da refeição"
-            className="sheet-photo-preview"
-          />
+          <div className={`scan-photo-frame ${loading ? "scanning" : ""}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={photoPreview}
+              alt="Pré-visualização da refeição"
+              className="sheet-photo-preview"
+              style={{ marginBottom: 0 }}
+            />
+            {loading && (
+              <div className="scan-beam-overlay" aria-hidden="true">
+                <span className="scan-beam-line" />
+              </div>
+            )}
+          </div>
         )}
 
         {submittedPrompt && (loading || result) && (
@@ -603,18 +649,18 @@ export function AiLoggerSheet({
         )}
 
         {loading && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              padding: "14px 4px",
-              color: "#b7bcc5",
-              fontSize: "0.86rem",
-            }}
-          >
-            <Loader2 size={17} className="spin" />
-            <span>Análise rápida em curso...</span>
+          <div className="ai-scanning-card">
+            <div className="ai-scanning-pulse">
+              <Loader2 size={16} className="spin" />
+            </div>
+            <div>
+              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "#FAF7F2" }}>
+                Gemini 3.5 Flash a analisar
+              </div>
+              <div style={{ fontSize: "0.74rem", color: "#9CB2A8", marginTop: 2 }}>
+                {SCAN_STAGES[scanStageIdx]}
+              </div>
+            </div>
           </div>
         )}
 
@@ -624,99 +670,129 @@ export function AiLoggerSheet({
           </p>
         )}
 
-        {/* AI / Product Result with direct inline gram editing */}
-        {result && !loading && (
-          <div>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 8,
-                marginBottom: 6,
-              }}
-            >
-              <strong style={{ fontSize: "0.95rem" }}>{result.title}</strong>
-              {elapsedSec && (
-                <span
-                  className="mono"
-                  style={{
-                    fontSize: "0.68rem",
-                    color: "#9ae287",
-                    background: "rgba(108,194,85,0.14)",
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                  }}
-                >
-                  {elapsedSec}s
-                </span>
-              )}
-            </div>
+        {/* AI / Product Result with nutrition badge, macro ratio bar, and inline gram editing */}
+        {result && !loading && (() => {
+          const quality = getMealQualityBadge(result);
+          const totalMacroKcal = Math.max(
+            1,
+            result.protein * 4 + result.carbs * 4 + result.fat * 9
+          );
+          const pShare = Math.round(((result.protein * 4) / totalMacroKcal) * 100);
+          const cShare = Math.round(((result.carbs * 4) / totalMacroKcal) * 100);
+          const fShare = Math.max(0, 100 - pShare - cShare);
 
-            <p className="ai-response-block">{result.explanation}</p>
-
-            <div className="ai-macros-summary mono">
-              <span>
-                <strong>{result.kcal}</strong> kcal
-              </span>
-              <span>
-                <strong>{result.carbs}g</strong> hidratos
-              </span>
-              <span>
-                <strong>{result.fat}g</strong> gordura
-              </span>
-              <span>
-                <strong>{result.protein}g</strong> proteína
-              </span>
-              <span style={{ color: "#7f8590" }}>({result.totalGrams} g)</span>
-            </div>
-
-            <button
-              type="button"
-              className="ingredients-pill"
-              onClick={() => setShowIngredients((s) => !s)}
-            >
-              <span>
-                {result.ingredients.length} ingredientes · corrigir gramas
-              </span>
-              <ChevronRight
-                size={14}
+          return (
+            <div className="ai-result-reveal">
+              <div
                 style={{
-                  transform: showIngredients ? "rotate(90deg)" : "none",
-                  transition: "transform 0.16s ease",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  marginBottom: 8,
                 }}
-              />
-            </button>
+              >
+                <strong className="display" style={{ fontSize: "1.12rem", fontWeight: 600 }}>
+                  {result.title}
+                </strong>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+                  <span className={`quality-pill ${quality.tone}`}>
+                    {quality.label}
+                  </span>
+                  {elapsedSec && (
+                    <span className="elapsed-pill mono">{elapsedSec}s</span>
+                  )}
+                </div>
+              </div>
 
-            {showIngredients && (
-              <IngredientEditorList
-                ingredients={result.ingredients}
-                onChange={handleIngredientsUpdate}
-              />
-            )}
+              <p className="ai-response-block">{result.explanation}</p>
 
-            <div className="quick-examples">
-              {[
-                "Foi cozinhado com 1 colher de azeite",
-                "É leite magro",
-                "Comi só metade",
-              ].map((adj) => (
-                <button
-                  key={adj}
-                  type="button"
-                  className="example-chip"
-                  onClick={() =>
-                    void runAnalysis({ previousResult: result, refinement: adj })
-                  }
-                >
-                  {adj}
-                </button>
-              ))}
+              {/* Result KPI strip + Macro ratio bar */}
+              <div className="ai-result-kpi-card">
+                <div className="ai-kpi-grid mono">
+                  <div>
+                    <span className="ai-kpi-lbl">Calorias</span>
+                    <strong className="ai-kpi-val accent">{result.kcal}</strong>
+                  </div>
+                  <div>
+                    <span className="ai-kpi-lbl">Proteína</span>
+                    <strong className="ai-kpi-val">{result.protein}g</strong>
+                  </div>
+                  <div>
+                    <span className="ai-kpi-lbl">Hidratos</span>
+                    <strong className="ai-kpi-val">{result.carbs}g</strong>
+                  </div>
+                  <div>
+                    <span className="ai-kpi-lbl">Gordura</span>
+                    <strong className="ai-kpi-val">{result.fat}g</strong>
+                  </div>
+                </div>
+                <div className="ai-ratio-bar">
+                  <span style={{ width: `${pShare}%`, background: "#68B97F" }} />
+                  <span style={{ width: `${cShare}%`, background: "#E5A64D" }} />
+                  <span style={{ width: `${fShare}%`, background: "#5CA7E8" }} />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="ingredients-pill"
+                onClick={() => setShowIngredients((s) => !s)}
+              >
+                <span>
+                  {result.ingredients.length} ingredientes · {result.totalGrams} g · corrigir gramas
+                </span>
+                <ChevronRight
+                  size={14}
+                  style={{
+                    transform: showIngredients ? "rotate(90deg)" : "none",
+                    transition: "transform 0.16s ease",
+                  }}
+                />
+              </button>
+
+              {showIngredients && (
+                <IngredientEditorList
+                  ingredients={result.ingredients}
+                  onChange={handleIngredientsUpdate}
+                />
+              )}
+
+              <div className="quick-examples">
+                {[
+                  "Foi cozinhado com 1 colher de azeite",
+                  "É leite magro",
+                  "Comi só metade",
+                ].map((adj) => (
+                  <button
+                    key={adj}
+                    type="button"
+                    className="example-chip"
+                    onClick={() =>
+                      void runAnalysis({ previousResult: result, refinement: adj })
+                    }
+                  >
+                    {adj}
+                  </button>
+                ))}
+              </div>
+
+              {/* Big thumb-friendly Terracotta confirm button */}
+              <button
+                id="btn-confirm-meal"
+                type="button"
+                className="onb-cta-btn"
+                style={{ height: 48, marginBottom: 10 }}
+                onClick={() => onConfirmMeal(result, source, photoPreview)}
+              >
+                <Check size={18} strokeWidth={2.6} />
+                <span>Adicionar ao diário · {result.kcal} kcal</span>
+              </button>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
-        {/* Bottom conversational input + confirm check */}
+        {/* Bottom conversational input */}
         <form className="sheet-input-bar" onSubmit={handleTextSubmit}>
           <div className="sheet-input-wrap">
             <input
@@ -730,7 +806,7 @@ export function AiLoggerSheet({
               }
               placeholder={
                 result
-                  ? "Nota curta (ex.: 1 colher de azeite, leite magro)..."
+                  ? "Nota curta para recalcular (ex.: 1 c. azeite)..."
                   : "Ou descreve o que comeste..."
               }
               disabled={loading}
@@ -742,7 +818,7 @@ export function AiLoggerSheet({
               }
               style={{
                 padding: 7,
-                color: "#c2c7d0",
+                color: "#FAF7F2",
                 display: "inline-flex",
                 alignItems: "center",
               }}
@@ -751,21 +827,6 @@ export function AiLoggerSheet({
               <Send size={15} />
             </button>
           </div>
-
-          <button
-            id="btn-confirm-meal"
-            type="button"
-            className="sheet-confirm-btn"
-            disabled={!result || loading}
-            onClick={() => {
-              if (result) {
-                onConfirmMeal(result, source, photoPreview);
-              }
-            }}
-            title="Confirmar e guardar no diário"
-          >
-            <Check size={20} strokeWidth={2.5} />
-          </button>
         </form>
       </div>
     </div>

@@ -3001,3 +3001,480 @@ button {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+
+/* ==================== STEP-UP "UAU" LUXURY LAYER ==================== */
+.editorial-day-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 2px 2px 0;
+}
+
+.editorial-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jump-today-pill {
+  margin-left: auto;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: #ffffff;
+  border: 1px solid var(--border-light);
+  color: var(--terracotta-deep);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.coach-pulse-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.77rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  line-height: 1.38;
+}
+
+/* Interactive 7-day Calendar Ribbon */
+.week-ribbon {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.week-day-pill {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--border-light);
+  border-radius: 15px;
+  padding: 7px 2px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.week-day-pill:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.week-day-pill:active {
+  transform: scale(0.94);
+}
+
+.week-day-pill.selected {
+  background: var(--bg-forest-1);
+  border-color: var(--bg-forest-1);
+  color: var(--ink-ivory);
+  box-shadow: 0 8px 18px rgba(15, 31, 26, 0.22);
+}
+
+.week-day-name {
+  font-size: 0.61rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.week-day-pill.selected .week-day-name {
+  color: var(--ink-sage-muted);
+}
+
+.week-day-num {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.week-day-pill.selected .week-day-num {
+  color: var(--ink-ivory);
+}
+
+.week-day-dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: transparent;
+  margin-top: 1px;
+}
+
+.week-day-dot.logged {
+  background: var(--terracotta);
+}
+
+.week-day-pill.selected .week-day-dot.logged {
+  background: #f0ae5a;
+}
+
+/* Flagship Forest Hero Ambient Light + Precision Ring */
+.hero-ambient-glow {
+  position: absolute;
+  top: -48px;
+  right: -36px;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(224, 109, 59, 0.28) 0%,
+    rgba(224, 109, 59, 0.06) 48%,
+    transparent 74%
+  );
+  pointer-events: none;
+}
+
+.hero-ambient-glow.water {
+  background: radial-gradient(
+    circle,
+    rgba(86, 186, 248, 0.28) 0%,
+    rgba(86, 186, 248, 0.06) 48%,
+    transparent 74%
+  );
+}
+
+.forest-hero-card .hero-main-grid {
+  position: relative;
+  z-index: 1;
+  grid-template-columns: 124px 1fr;
+}
+
+.energy-ring-wrap {
+  width: 124px;
+  height: 124px;
+}
+
+.energy-ring-btn {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.energy-ring-btn:active {
+  transform: scale(0.94);
+}
+
+.hero-split-wrap {
+  position: relative;
+  z-index: 1;
+  margin-top: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hero-split-bar {
+  height: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+}
+
+.hero-split-bar > span {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-split-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.64rem;
+  color: var(--ink-sage-muted);
+}
+
+/* Rich Editorial Meal Rows */
+.meal-rich-row {
+  padding: 9px 10px;
+  gap: 11px;
+  transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.meal-rich-row:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(22, 34, 29, 0.06);
+}
+
+.meal-rich-row .ledger-photo-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+}
+
+.meal-time-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.meal-kcal-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  background: var(--bg-oat);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.macro-dot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.macro-dot-chip i {
+  display: inline-block;
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+}
+
+/* Staggered spring reveals */
+.reveal-stagger-1 {
+  animation: springReveal 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal-stagger-2 {
+  animation: springReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+
+.reveal-stagger-3 {
+  animation: springReveal 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+@keyframes springReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* AI Scanner Beam & Magic Loading Card */
+.scan-photo-frame {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  margin-bottom: 12px;
+  border: 1px solid rgba(250, 247, 242, 0.16);
+}
+
+.scan-beam-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(217, 104, 56, 0.16) 0%,
+    transparent 35%,
+    rgba(104, 185, 127, 0.16) 100%
+  );
+  pointer-events: none;
+}
+
+.scan-beam-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #f0ae5a, #e06d3b, #f0ae5a, transparent);
+  box-shadow: 0 0 18px rgba(240, 174, 90, 0.9);
+  animation: photoScanSweep 1.6s ease-in-out infinite;
+}
+
+@keyframes photoScanSweep {
+  0%, 100% { top: 8%; }
+  50% { top: 88%; }
+}
+
+.ai-scanning-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg-sheet-card);
+  border: 1px solid rgba(224, 109, 59, 0.3);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.ai-scanning-pulse {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(224, 109, 59, 0.2);
+  color: #ffc2a8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* AI Result Rich KPI Card */
+.ai-result-reveal {
+  animation: springReveal 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.quality-pill {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.quality-pill.protein {
+  background: rgba(104, 185, 127, 0.22);
+  color: #9be2ae;
+}
+
+.quality-pill.balanced {
+  background: rgba(92, 167, 232, 0.22);
+  color: #a8d6ff;
+}
+
+.quality-pill.light {
+  background: rgba(250, 247, 242, 0.14);
+  color: var(--ink-ivory);
+}
+
+.quality-pill.energy {
+  background: rgba(229, 166, 77, 0.24);
+  color: #ffd598;
+}
+
+.elapsed-pill {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #9be2ae;
+  background: rgba(104, 185, 127, 0.14);
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.ai-result-kpi-card {
+  background: var(--bg-sheet-card);
+  border: 1px solid rgba(250, 247, 242, 0.1);
+  border-radius: 16px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.ai-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.ai-kpi-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-kpi-lbl {
+  font-size: 0.64rem;
+  color: var(--ink-sage-muted);
+}
+
+.ai-kpi-val {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink-ivory);
+}
+
+.ai-kpi-val.accent {
+  color: #ffb894;
+}
+
+.ai-ratio-bar {
+  height: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+}
+
+.ai-ratio-bar > span {
+  height: 100%;
+  border-radius: 4px;
+}
+
+/* Animated Drink Wave + Fasting Metabolic Phase + Quick Hydration Buttons */
+.drink-liquid {
+  border-radius: 0;
+}
+
+.drink-wave-svg {
+  position: absolute;
+  top: -11px;
+  left: -25%;
+  width: 150%;
+  height: 13px;
+  animation: waveDrift 3.6s ease-in-out infinite alternate;
+}
+
+@keyframes waveDrift {
+  from { transform: translateX(-8%); }
+  to { transform: translateX(8%); }
+}
+
+.fasting-phase-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(240, 174, 90, 0.18);
+  color: #ffd598;
+}
+
+.phase-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f0ae5a;
+  animation: softPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes softPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.hydration-quick-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.hydration-quick-row .hydration-quick-btn {
+  width: 100%;
+  justify-content: center;
+  height: 34px;
+  border-radius: 11px;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.hydration-quick-row .hydration-quick-btn:active {
+  transform: scale(0.95);
+}
+
+.hydration-quick-row .hydration-quick-btn.coffee {
+  color: #7c3b16;
+  border-color: rgba(139, 61, 23, 0.22);
+}

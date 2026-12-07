@@ -16,7 +16,6 @@ import {
   getDayTotals,
   getEffectiveKcalGoal,
   getLocalDateKey,
-  shiftDateKey,
 } from "@/lib/nutrition";
 import {
   dispatchGentleNotification,
@@ -211,10 +210,39 @@ export default function HomePage() {
     selectedDate === todayKey ? totals.todayActivity.burnedKcal : 0
   );
 
-  function handleShiftDate(delta: number) {
-    const next = shiftDateKey(selectedDate, delta);
-    if (next > todayKey) return;
-    setSelectedDate(next);
+  const loggedDatesSet = new Set<string>();
+  for (const m of state.meals) {
+    loggedDatesSet.add(m.loggedDate || todayKey);
+  }
+  for (const d of state.drinks) {
+    loggedDatesSet.add(d.loggedDate || todayKey);
+  }
+
+  function handleDuplicateMeal(meal: MealEntry) {
+    const tempId = `m-${Date.now()}`;
+    const copy: MealEntry = {
+      ...meal,
+      id: tempId,
+      loggedDate: selectedDate,
+      time: currentTimeHHMM(),
+    };
+    setState((prev) => ({
+      ...prev,
+      meals: [...prev.meals, copy],
+    }));
+    if (authUser) {
+      void syncMealInsertToCloud(authUser.id, copy).then((cloudId) => {
+        if (cloudId) {
+          setState((prev) => ({
+            ...prev,
+            meals: prev.meals.map((m) =>
+              m.id === tempId ? { ...m, id: cloudId } : m
+            ),
+          }));
+        }
+      });
+    }
+    notify(`"${meal.title}" repetida (+${meal.kcal} kcal)`);
   }
 
   function handleConfirmAiMeal(
@@ -632,8 +660,8 @@ export default function HomePage() {
               activeTab={deckTab}
               selectedDate={selectedDate}
               todayKey={todayKey}
-              onShiftDate={handleShiftDate}
-              onJumpToday={() => setSelectedDate(todayKey)}
+              loggedDatesSet={loggedDatesSet}
+              onSelectDate={(dk) => setSelectedDate(dk)}
               meals={totals.dayMeals}
               drinks={totals.dayDrinks}
               mealTotals={totals.meals}
@@ -658,6 +686,7 @@ export default function HomePage() {
               }
               onQuickSampleMeal={() => void handleQuickSampleMeal()}
               onUpdateMeal={handleUpdateMeal}
+              onDuplicateMeal={handleDuplicateMeal}
               onSaveToPantry={handleSaveToPantry}
               onDeleteMeal={handleDeleteMeal}
               onDeleteDrink={handleDeleteDrink}

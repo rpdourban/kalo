@@ -61,6 +61,14 @@ function formatDuration(ms: number) {
   return `${hours}:${String(mins).padStart(2, "0")}`;
 }
 
+function getFastingStage(elapsedMs: number): { label: string; detail: string } {
+  const hrs = elapsedMs / (1000 * 60 * 60);
+  if (hrs < 4) return { label: "Digestão", detail: "Energia da última refeição" };
+  if (hrs < 12) return { label: "Estabilização", detail: "Insulina em queda" };
+  if (hrs < 16) return { label: "Queima de gordura", detail: "Lipólise ativa" };
+  return { label: "Autofagia", detail: "Renovação celular" };
+}
+
 export function BentoDeck({
   activeTab,
   onChangeTab,
@@ -114,6 +122,7 @@ export function BentoDeck({
     : 0;
   const remainingMs = Math.max(0, targetMs - elapsedMs);
   const fastPct = Math.min(100, Math.max(12, Math.round((elapsedMs / targetMs) * 100)));
+  const fastingStage = getFastingStage(elapsedMs);
 
   const minW = Math.min(...weights.map((w) => w.kg), latestWeight - 0.5);
   const maxW = Math.max(...weights.map((w) => w.kg), latestWeight + 0.5);
@@ -252,7 +261,19 @@ export function BentoDeck({
                   background: preset.liquidColor,
                   height: `${preset.fillPercent + 16}%`,
                 }}
-              />
+              >
+                <svg
+                  className="drink-wave-svg"
+                  viewBox="0 0 120 14"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M0 7 Q 30 0, 60 7 T 120 7 L 120 14 L 0 14 Z"
+                    fill={preset.liquidColor}
+                  />
+                </svg>
+              </div>
               <span className="drink-card-plus" aria-hidden="true">
                 <Plus size={12} />
               </span>
@@ -264,10 +285,19 @@ export function BentoDeck({
       {activeTab === "fasting" && (
         <div className="fasting-card">
           <div>
-            <div className="fasting-title">Jejum</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+              <div className="fasting-title">Jejum</div>
+              {fasting.isActive && (
+                <span className="fasting-phase-badge">
+                  <span className="phase-live-dot" />
+                  {fastingStage.label}
+                </span>
+              )}
+            </div>
             <div className="fasting-sub mono">
-              {fasting.targetHours}:{24 - fasting.targetHours} ·{" "}
-              {fasting.isActive ? "Ativo agora" : "Em pausa"}
+              {fasting.isActive
+                ? fastingStage.detail
+                : `${fasting.targetHours}:${24 - fasting.targetHours} · Em pausa`}
             </div>
 
             <div className="fasting-protocol-row">
@@ -610,19 +640,23 @@ export function BentoDeck({
         </button>
       </div>
 
-      {/* Bottom Hydration Segment Bar */}
+      {/* Bottom Interactive Hydration Card */}
       <div className="hydration-mini-strip">
-        <div style={{ flex: 1 }}>
+        <div style={{ width: "100%" }}>
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
-              fontSize: "0.7rem",
+              alignItems: "center",
+              fontSize: "0.75rem",
               fontWeight: 700,
-              marginBottom: 6,
+              marginBottom: 8,
             }}
           >
-            <span>Hidratação de hoje</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Droplets size={14} color="#1C73B8" />
+              Hidratação de hoje
+            </span>
             <span className="mono" style={{ color: "#1C73B8" }}>
               {hydrationMl} / {waterGoalMl} ml
             </span>
@@ -641,16 +675,42 @@ export function BentoDeck({
               );
             })}
           </div>
+          <div className="hydration-quick-row">
+            <button
+              type="button"
+              className="hydration-quick-btn"
+              onClick={() =>
+                onLogDrink({
+                  ...DRINK_PRESETS[0],
+                  volumeMl: 250,
+                })
+              }
+            >
+              <span className="mono">+250ml</span>
+              <span>Água</span>
+            </button>
+            <button
+              type="button"
+              className="hydration-quick-btn"
+              onClick={() =>
+                onLogDrink({
+                  ...DRINK_PRESETS[0],
+                  volumeMl: 500,
+                })
+              }
+            >
+              <span className="mono">+500ml</span>
+              <span>Garrafa</span>
+            </button>
+            <button
+              type="button"
+              className="hydration-quick-btn coffee"
+              onClick={() => onLogDrink(DRINK_PRESETS[1])}
+            >
+              <span>☕ Café</span>
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          className="hydration-quick-btn"
-          onClick={() => onLogDrink(DRINK_PRESETS[0])}
-          title="Adicionar 330 ml de água"
-        >
-          <Droplets size={14} />
-          <span className="mono">+330ml</span>
-        </button>
       </div>
 
       {/* Weight Modal */}
