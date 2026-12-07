@@ -1,21 +1,21 @@
 # Kalo — Contador de Calorias com IA
 
-Web App / PWA de controlo de calorias, macronutrientes, hidratação, cafeína, peso, atividade e jejum intermitente — inspirada num design tátil *light paper + dark bento*.
+Web App / PWA de controlo de calorias, macronutrientes, hidratação, cafeína, peso, atividade e jejum intermitente — pronta a usar em telemóvel e computador, com sincronização **Supabase**, deploy **Vercel** e **Gemini API Key pessoal por utilizador**.
 
-## Funcionalidades incluídas (MVP)
+## Funcionalidades incluídas
 
-- **Diário "Hoje"**: resumo de Kcal, Hidratos, Proteína e Gorduras com números tabulares e lista de refeições com barras coloridas e foto.
-- **Registo com IA (`/api/analyze-meal`)**:
-  - Tirar foto ou escolher da galeria (com compressão automática no cliente)
-  - Teste em 1 toque com foto de exemplo
-  - Registo por voz (`pt-PT`) e texto natural
-  - Detalhe de ingredientes editável e correção conversacional (*"Alterar alguma coisa?"*)
-  - Integração pronta com **Gemini 2.5 Flash** (`GEMINI_API_KEY`) + estimador local de demonstração
-- **Hidratação & Cafeína**: cartões táteis (`Água`, `Café`, `Chá verde`, `Sumo`) com eficiência de hidratação e limite de cafeína.
-- **Jejum Intermitente**: temporizador 16:8 + histórico semanal.
-- **Despensa Rápida & Relatórios**: refeições favoritas em 1 toque e gráfico semanal/mensal.
-- **Regras Inteligentes**: acumular calorias não usadas do dia anterior (*rollover*) e somar calorias queimadas em treinos.
-- **Pronto para Supabase & Vercel**: schema SQL completo em `supabase/schema.sql` com RLS e bucket `meal-photos`.
+- **Diário Multi-dia (`Hoje`, `Ontem`, dias anteriores):** Kcal, Hidratos, Proteína e Gorduras com barras de progresso, calorias restantes do dia e navegação entre datas.
+- **Edição direta de gramas:** corrige as gramas de qualquer ingrediente (com botões `- / +` ou escrevendo o número exato) tanto antes de guardar a análise da IA como em refeições já registadas — calorias e macros recalculam automaticamente em tempo real.
+- **Registo com IA (`/api/analyze-meal`):**
+  - Foto da câmara ou galeria (com compressão automática)
+  - Voz (`pt-PT`) e texto natural
+  - Correção conversacional (*"Alterar alguma coisa?"*) + adicionar/remover ingredientes
+  - **Chave pessoal por conta (BYOK):** cada utilizador introduz a sua própria `Gemini API Key` ao criar conta (ou em **Perfil**), guardada de forma privada com RLS no Supabase.
+- **Produtos Embalados / Código de Barras (`/api/food-search`):** pesquisa na base Open Food Facts Portugal por nome ou código de barras com valores oficiais por 100 g e ajuste imediato de gramas.
+- **Hidratação & Cafeína:** registo em 1 toque (`Água`, `Café`, `Chá verde`, `Sumo`) com eficiência de hidratação e limite diário de cafeína.
+- **Jejum Intermitente:** protocolos `14:10`, `16:8`, `18:6` e `20:4` com temporizador em tempo real e histórico semanal.
+- **Despensa Rápida:** guarda qualquer refeição como favorita em 1 toque e volta a registá-la quando quiseres.
+- **Regras Inteligentes:** acumulação de calorias não usadas do dia anterior (*rollover*) e soma de calorias queimadas em treinos.
 
 ## Arranque local
 
@@ -24,9 +24,3 @@ npm install
 cp .env.example .env.local
 npm run dev
 ```
-
-## Variáveis de ambiente
-
-- `NEXT_PUBLIC_SUPABASE_URL` — URL do projeto Supabase
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Chave pública `anon` do Supabase
-- `GEMINI_API_KEY` — Chave da API Google Gemini (visão + texto)
