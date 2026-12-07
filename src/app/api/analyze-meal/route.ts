@@ -24,10 +24,60 @@ function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+async function callGeminiModel(
+  model: string,
+  parts: Array<Record<string, unknown>>,
+  apiKey: string
+): Promise<{ ok: boolean; status: number; rawText?: string; errorMessage?: string }> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+
+  const data = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    const msg =
+      data?.error?.message || `Erro HTTP ${res.status} ao contactar ${model}`;
+    return { ok: false, status: res.status, errorMessage: msg };
+  }
+
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!rawText) {
+    return {
+      ok: false,
+      status: 502,
+      errorMessage: "O modelo não devolveu texto na resposta.",
+    };
+  }
+
+  return { ok: true, status: 200, rawText };
+}
+
+function parseGeminiJson(rawText: string) {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  return JSON.parse(cleaned);
+}
+
 async function analyzeWithGemini(
   body: AnalyzeRequest,
   apiKey: string
-): Promise<AiAnalysisResult | null> {
+): Promise<{ result: AiAnalysisResult | null; errorMessage?: string }> {
   const parts: Array<Record<string, unknown>> = [];
 
   const systemPrompt = `És o motor nutricional de IA da app Kalo (em Português de Portugal).
@@ -55,7 +105,11 @@ Garante que a soma dos ingredientes bate certo com os totais kcal/carbs/fat/prot
 
   if (body.previousResult && body.refinement) {
     parts.push({
-      text: `Resultado anterior: ${JSON.stringify(body.previousResult)}\nPedido de alteração do utilizador: "${body.refinement}". Atualiza os valores e explicação de acordo com esta correção.`,
+      text: `Resultado anterior: ${JSON.stringify(
+        body.previousResult
+      )}\nPedido de alteração do utilizador: "${
+        body.refinement
+      }". Atualiza os valores e explicação de acordo com esta correção.`,
     });
   } else {
     if (body.text) {
@@ -74,58 +128,57 @@ Garante que a soma dos ingredientes bate certo com os totais kcal/carbs/fat/prot
     }
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    return null;
+  let attempt = await callGeminiModel("gemini-2.5-flash", parts, apiKey);
+  if (!attempt.ok && (attempt.status === 404 || attempt.status === 400)) {
+    attempt = await callGeminiModel("gemini-2.0-flash", parts, apiKey);
   }
 
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) return null;
+  if (!attempt.ok || !attempt.rawText) {
+    return { result: null, errorMessage: attempt.errorMessage };
+  }
 
-  const parsed = JSON.parse(rawText);
-  const ingredients: MealIngredient[] = Array.isArray(parsed.ingredients)
-    ? parsed.ingredients.map((item: Partial<MealIngredient>) => ({
-        id: uid("ing"),
-        name: String(item.name || "Ingrediente"),
-        grams: Math.max(1, Math.round(Number(item.grams) || 50)),
-        kcal: Math.max(0, Math.round(Number(item.kcal) || 0)),
-        carbs: Math.max(0, Math.round(Number(item.carbs) || 0)),
-        fat: Math.max(0, Math.round(Number(item.fat) || 0)),
-        protein: Math.max(0, Math.round(Number(item.protein) || 0)),
-      }))
-    : [];
+  try {
+    const parsed = parseGeminiJson(attempt.rawText);
+    const ingredients: MealIngredient[] = Array.isArray(parsed.ingredients)
+      ? parsed.ingredients.map((item: Partial<MealIngredient>) => ({
+          id: uid("ing"),
+          name: String(item.name || "Ingrediente"),
+          grams: Math.max(1, Math.round(Number(item.grams) || 50)),
+          kcal: Math.max(0, Math.round(Number(item.kcal) || 0)),
+          carbs: Math.max(0, Math.round(Number(item.carbs) || 0)),
+          fat: Math.max(0, Math.round(Number(item.fat) || 0)),
+          protein: Math.max(0, Math.round(Number(item.protein) || 0)),
+        }))
+      : [];
 
-  return {
-    title: String(parsed.title || "Refeição analisada"),
-    explanation: String(parsed.explanation || "Estimativa nutricional calculada por IA."),
-    totalGrams: Math.max(1, Math.round(Number(parsed.totalGrams) || 250)),
-    kcal: Math.max(0, Math.round(Number(parsed.kcal) || 0)),
-    carbs: Math.max(0, Math.round(Number(parsed.carbs) || 0)),
-    fat: Math.max(0, Math.round(Number(parsed.fat) || 0)),
-    protein: Math.max(0, Math.round(Number(parsed.protein) || 0)),
-    accentColor:
-      typeof parsed.accentColor === "string" && parsed.accentColor.startsWith("#")
-        ? parsed.accentColor
-        : pickAccent(String(parsed.title || "meal")),
-    confidence: parsed.confidence === "média" ? "média" : "alta",
-    source: "gemini",
-    ingredients,
-    detectedDrink: parsed.detectedDrink || undefined,
-  };
+    return {
+      result: {
+        title: String(parsed.title || "Refeição analisada"),
+        explanation: String(
+          parsed.explanation || "Estimativa nutricional calculada por IA."
+        ),
+        totalGrams: Math.max(1, Math.round(Number(parsed.totalGrams) || 250)),
+        kcal: Math.max(0, Math.round(Number(parsed.kcal) || 0)),
+        carbs: Math.max(0, Math.round(Number(parsed.carbs) || 0)),
+        fat: Math.max(0, Math.round(Number(parsed.fat) || 0)),
+        protein: Math.max(0, Math.round(Number(parsed.protein) || 0)),
+        accentColor:
+          typeof parsed.accentColor === "string" &&
+          parsed.accentColor.startsWith("#")
+            ? parsed.accentColor
+            : pickAccent(String(parsed.title || "meal")),
+        confidence: parsed.confidence === "média" ? "média" : "alta",
+        source: "gemini",
+        ingredients,
+        detectedDrink: parsed.detectedDrink || undefined,
+      },
+    };
+  } catch {
+    return {
+      result: null,
+      errorMessage: "A resposta do Gemini não veio em JSON válido.",
+    };
+  }
 }
 
 function applyLocalRefinement(
@@ -487,15 +540,19 @@ export async function POST(req: Request) {
         : undefined);
 
     if (apiKey) {
-      const geminiResult = await analyzeWithGemini(body, apiKey);
+      const { result: geminiResult, errorMessage } = await analyzeWithGemini(
+        body,
+        apiKey
+      );
       if (geminiResult) {
         return NextResponse.json(geminiResult);
       }
       if (userKey) {
         return NextResponse.json(
           {
-            error:
-              "A tua Gemini API Key parece inválida ou sem quota. Verifica a chave em Perfil → Chave de IA.",
+            error: errorMessage
+              ? `Erro Gemini: ${errorMessage}`
+              : "A tua Gemini API Key parece inválida ou sem quota. Verifica a chave em Perfil → Chave de IA.",
           },
           { status: 401 }
         );
