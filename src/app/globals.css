@@ -135,7 +135,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 14px 18px 6px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 6px;
 }
 
 .date-dropdown-pill {
@@ -1593,7 +1593,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 18px 10px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 10px;
 }
 
 .onb-back-btn {
@@ -1974,7 +1974,7 @@ button {
 .onb-key-link { display: inline-flex; align-items: center; gap: 4px; color: var(--indigo); font-weight: 600; text-decoration: none; font-size: 0.72rem; }
 
 .onb-footer {
-  padding: 12px 20px 22px;
+  padding: 12px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to top, var(--bg-canvas) 75%, transparent 100%);
 }
 
