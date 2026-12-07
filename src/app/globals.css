@@ -57,7 +57,7 @@
 html,
 body {
   min-height: 100%;
-  background: #eceef2;
+  background: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "SF Pro Text",
     sans-serif;
@@ -118,6 +118,7 @@ button {
 @media (min-width: 520px) {
   .kalo-viewport {
     padding: 20px 16px 32px;
+    background: #eceef2;
   }
 
   .kalo-shell {
