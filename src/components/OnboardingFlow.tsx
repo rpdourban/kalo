@@ -38,13 +38,15 @@ export function OnboardingFlow({
   const [name, setName] = useState(initialProfile.name || "");
   const [goalType, setGoalType] = useState<GoalType>(initialProfile.goalType);
   const [sex, setSex] = useState<Sex>(initialProfile.sex);
-  const [age, setAge] = useState(initialProfile.age || 28);
-  const [heightCm, setHeightCm] = useState(initialProfile.heightCm || 177);
-  const [weightKg, setWeightKg] = useState(
-    initialProfile.currentWeightKg || 74.8
+  const [ageInput, setAgeInput] = useState(String(initialProfile.age || 28));
+  const [heightInput, setHeightInput] = useState(
+    String(initialProfile.heightCm || 177)
   );
-  const [targetWeightKg, setTargetWeightKg] = useState(
-    initialProfile.targetWeightKg || 71.5
+  const [weightInput, setWeightInput] = useState(
+    String(initialProfile.currentWeightKg || 74.8)
+  );
+  const [targetWeightInput, setTargetWeightInput] = useState(
+    String(initialProfile.targetWeightKg || 71.5)
   );
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
     initialProfile.activityLevel || "moderate"
@@ -53,6 +55,19 @@ export function OnboardingFlow({
   const [addBurned, setAddBurned] = useState(initialProfile.addBurnedKcal);
   const [geminiKey, setGeminiKey] = useState(initialProfile.geminiApiKey || "");
   const [showKey, setShowKey] = useState(false);
+
+  const parseNum = (raw: string, fallback: number, min: number, max: number) => {
+    const n = parseFloat(raw.replace(",", "."));
+    if (Number.isNaN(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+
+  const age = Math.round(parseNum(ageInput, 28, 14, 99));
+  const heightCm = Math.round(parseNum(heightInput, 177, 120, 230));
+  const weightKg = Number(parseNum(weightInput, 74.8, 35, 240).toFixed(1));
+  const targetWeightKg = Number(
+    parseNum(targetWeightInput, 71.5, 35, 240).toFixed(1)
+  );
 
   const computed = calculateGoals({
     sex,
@@ -248,12 +263,17 @@ export function OnboardingFlow({
                   <span>Idade (anos)</span>
                   <input
                     id="onb-age"
-                    type="number"
-                    min={14}
-                    max={99}
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="28"
                     className="mono"
-                    value={age}
-                    onChange={(e) => setAge(Math.max(14, Number(e.target.value) || 25))}
+                    value={ageInput}
+                    onChange={(e) =>
+                      setAgeInput(e.target.value.replace(/[^\d]/g, "").slice(0, 2))
+                    }
+                    onBlur={() => {
+                      if (!ageInput.trim()) setAgeInput(String(age));
+                    }}
                   />
                 </label>
 
@@ -261,14 +281,17 @@ export function OnboardingFlow({
                   <span>Altura (cm)</span>
                   <input
                     id="onb-height"
-                    type="number"
-                    min={120}
-                    max={230}
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="177"
                     className="mono"
-                    value={heightCm}
+                    value={heightInput}
                     onChange={(e) =>
-                      setHeightCm(Math.max(120, Number(e.target.value) || 175))
+                      setHeightInput(e.target.value.replace(/[^\d]/g, "").slice(0, 3))
                     }
+                    onBlur={() => {
+                      if (!heightInput.trim()) setHeightInput(String(heightCm));
+                    }}
                   />
                 </label>
 
@@ -276,15 +299,19 @@ export function OnboardingFlow({
                   <span>Peso atual (kg)</span>
                   <input
                     id="onb-weight"
-                    type="number"
-                    step="0.1"
-                    min={35}
-                    max={240}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="74.8"
                     className="mono"
-                    value={weightKg}
+                    value={weightInput}
                     onChange={(e) =>
-                      setWeightKg(Math.max(35, Number(e.target.value) || 70))
+                      setWeightInput(
+                        e.target.value.replace(/[^\d.,]/g, "").slice(0, 5)
+                      )
                     }
+                    onBlur={() => {
+                      if (!weightInput.trim()) setWeightInput(String(weightKg));
+                    }}
                   />
                 </label>
 
@@ -292,15 +319,20 @@ export function OnboardingFlow({
                   <span>Peso objetivo (kg)</span>
                   <input
                     id="onb-target-weight"
-                    type="number"
-                    step="0.1"
-                    min={35}
-                    max={240}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="71.5"
                     className="mono"
-                    value={targetWeightKg}
+                    value={targetWeightInput}
                     onChange={(e) =>
-                      setTargetWeightKg(Math.max(35, Number(e.target.value) || 70))
+                      setTargetWeightInput(
+                        e.target.value.replace(/[^\d.,]/g, "").slice(0, 5)
+                      )
                     }
+                    onBlur={() => {
+                      if (!targetWeightInput.trim())
+                        setTargetWeightInput(String(targetWeightKg));
+                    }}
                   />
                 </label>
               </div>

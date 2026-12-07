@@ -29,16 +29,37 @@ export function RulesOnboardingModal({
   const [step, setStep] = useState<1 | 2 | 3>(initialStep);
   const [name, setName] = useState(profile.name);
   const [sex, setSex] = useState<Sex>(profile.sex);
-  const [age, setAge] = useState(profile.age);
-  const [heightCm, setHeightCm] = useState(profile.heightCm);
-  const [weightKg, setWeightKg] = useState(profile.currentWeightKg);
-  const [targetWeightKg, setTargetWeightKg] = useState(profile.targetWeightKg);
+  const [ageInput, setAgeInput] = useState(String(profile.age));
+  const [heightInput, setHeightInput] = useState(String(profile.heightCm));
+  const [weightInput, setWeightInput] = useState(
+    String(profile.currentWeightKg)
+  );
+  const [targetWeightInput, setTargetWeightInput] = useState(
+    String(profile.targetWeightKg)
+  );
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
     profile.activityLevel
   );
   const [goalType, setGoalType] = useState<GoalType>(profile.goalType);
   const [rollover, setRollover] = useState(profile.rolloverUnusedKcal);
   const [addBurned, setAddBurned] = useState(profile.addBurnedKcal);
+
+  const parseNum = (raw: string, fallback: number, min: number, max: number) => {
+    const n = parseFloat(raw.replace(",", "."));
+    if (Number.isNaN(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+
+  const age = Math.round(parseNum(ageInput, profile.age || 28, 14, 99));
+  const heightCm = Math.round(
+    parseNum(heightInput, profile.heightCm || 177, 120, 230)
+  );
+  const weightKg = Number(
+    parseNum(weightInput, profile.currentWeightKg || 74.8, 35, 240).toFixed(1)
+  );
+  const targetWeightKg = Number(
+    parseNum(targetWeightInput, profile.targetWeightKg || 71.5, 35, 240).toFixed(1)
+  );
 
   const computed = calculateGoals({
     sex,
@@ -197,11 +218,12 @@ export function RulesOnboardingModal({
                 <input
                   id="prof-age"
                   className="field-input mono"
-                  type="number"
-                  min={14}
-                  max={99}
-                  value={age}
-                  onChange={(e) => setAge(Number(e.target.value) || 25)}
+                  type="text"
+                  inputMode="numeric"
+                  value={ageInput}
+                  onChange={(e) =>
+                    setAgeInput(e.target.value.replace(/[^\d]/g, "").slice(0, 2))
+                  }
                 />
               </div>
               <div className="field-group">
@@ -211,11 +233,12 @@ export function RulesOnboardingModal({
                 <input
                   id="prof-height"
                   className="field-input mono"
-                  type="number"
-                  min={120}
-                  max={230}
-                  value={heightCm}
-                  onChange={(e) => setHeightCm(Number(e.target.value) || 175)}
+                  type="text"
+                  inputMode="numeric"
+                  value={heightInput}
+                  onChange={(e) =>
+                    setHeightInput(e.target.value.replace(/[^\d]/g, "").slice(0, 3))
+                  }
                 />
               </div>
               <div className="field-group">
@@ -225,10 +248,14 @@ export function RulesOnboardingModal({
                 <input
                   id="prof-weight"
                   className="field-input mono"
-                  type="number"
-                  step="0.1"
-                  value={weightKg}
-                  onChange={(e) => setWeightKg(Number(e.target.value) || 70)}
+                  type="text"
+                  inputMode="decimal"
+                  value={weightInput}
+                  onChange={(e) =>
+                    setWeightInput(
+                      e.target.value.replace(/[^\d.,]/g, "").slice(0, 5)
+                    )
+                  }
                 />
               </div>
               <div className="field-group">
@@ -238,10 +265,14 @@ export function RulesOnboardingModal({
                 <input
                   id="prof-target-weight"
                   className="field-input mono"
-                  type="number"
-                  step="0.1"
-                  value={targetWeightKg}
-                  onChange={(e) => setTargetWeightKg(Number(e.target.value) || 70)}
+                  type="text"
+                  inputMode="decimal"
+                  value={targetWeightInput}
+                  onChange={(e) =>
+                    setTargetWeightInput(
+                      e.target.value.replace(/[^\d.,]/g, "").slice(0, 5)
+                    )
+                  }
                 />
               </div>
               <div className="field-group">
