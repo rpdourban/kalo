@@ -6,18 +6,39 @@ interface KaloLogoProps {
   wordmarkTone?: "dark" | "light";
 }
 
+const SPOKES = Array.from({ length: 20 }).map((_, i) => {
+  const angle = (-90 + i * 18) * (Math.PI / 180);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const x1 = 32 + 17.5 * cos;
+  const y1 = 32 + 17.5 * sin;
+  const x2 = 32 + 25.5 * cos;
+  const y2 = 32 + 25.5 * sin;
+  const accent =
+    i === 0 || i === 1
+      ? "#5B5FEF"
+      : i === 2 || i === 3
+        ? "#00A6FB"
+        : i === 4
+          ? "#10C65A"
+          : null;
+  return { i, x1, y1, x2, y2, accent };
+});
+
 export function KaloLogo({
-  size = 30,
+  size = 28,
   showWordmark = false,
   wordmarkTone = "dark",
 }: KaloLogoProps) {
+  const ink = wordmarkTone === "light" ? "#FFFFFF" : "#111318";
+
   return (
     <span
-      className="kalo-brand-mark"
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: Math.max(8, Math.round(size * 0.28)),
+        gap: Math.max(7, Math.round(size * 0.28)),
+        userSelect: "none",
       }}
     >
       <svg
@@ -29,42 +50,39 @@ export function KaloLogo({
         aria-hidden="true"
         style={{ flexShrink: 0 }}
       >
-        <rect width="64" height="64" rx="18" fill="#0D0F14" />
-        <circle cx="32" cy="32" r="21.2" stroke="#1F2430" strokeWidth="3.8" />
+        {SPOKES.map((s) => (
+          <line
+            key={s.i}
+            x1={s.x1.toFixed(2)}
+            y1={s.y1.toFixed(2)}
+            x2={s.x2.toFixed(2)}
+            y2={s.y2.toFixed(2)}
+            stroke={s.accent || ink}
+            strokeWidth="3.2"
+            strokeLinecap="round"
+          />
+        ))}
         <path
-          d="M33.8 10.9 A21.2 21.2 0 0 1 52.1 38.6"
-          stroke="#FF542E"
-          strokeWidth="3.8"
-          strokeLinecap="round"
-        />
-        <path
-          d="M24.8 51.9 A21.2 21.2 0 0 1 14.6 19.9"
-          stroke="#10B981"
-          strokeWidth="3.8"
-          strokeLinecap="round"
-        />
-        <path
-          d="M24.2 21.4 V42.6 M24.7 32 L38.1 21.5 M29.6 28.2 L39 42.6"
-          stroke="#FAFBFC"
-          strokeWidth="4.1"
+          d="M27.5 23.5V40.5M28 33L37.5 26M30.5 31L38 40.5"
+          stroke={ink}
+          strokeWidth="3.6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="39.8" cy="30.5" r="2.4" fill="#FF542E" />
       </svg>
 
       {showWordmark && (
         <span
-          className="display"
           style={{
-            fontSize: `${Math.max(1.08, size * 0.044)}rem`,
+            fontFamily: "var(--font-sans), -apple-system, sans-serif",
+            fontSize: `${Math.round(size * 0.68)}px`,
             fontWeight: 700,
             letterSpacing: "-0.04em",
             lineHeight: 1,
-            color: wordmarkTone === "light" ? "#FAFBFC" : "#0D0F14",
+            color: ink,
           }}
         >
-          kalo<span style={{ color: "#FF542E" }}>.</span>
+          kalo
         </span>
       )}
     </span>

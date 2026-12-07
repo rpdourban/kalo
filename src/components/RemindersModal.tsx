@@ -83,7 +83,7 @@ export function RemindersModal({
         <div className="sheet-handle" />
         <div className="sheet-top-bar">
           <div className="sheet-title-badge">
-            <Bell size={16} color="#FF542E" />
+            <Bell size={16} color="#5B5FEF" />
             <span>Lembretes suaves</span>
           </div>
           <button
@@ -104,7 +104,7 @@ export function RemindersModal({
                 ? "Notificações ativas"
                 : "Ativar notificações no dispositivo"}
             </div>
-            <div style={{ fontSize: "0.72rem", color: "#929AB0", marginTop: 2 }}>
+            <div style={{ fontSize: "0.72rem", color: "#9AA1B2", marginTop: 2 }}>
               {permission === "granted"
                 ? "Avisos suaves nas horas configuradas abaixo."
                 : "No iPhone, adiciona a Kalo ao Ecrã Principal (Partilhar → Ecrã Principal) para suporte total."}
@@ -116,7 +116,7 @@ export function RemindersModal({
               height: 34,
               padding: "0 13px",
               borderRadius: 999,
-              background: "#FF542E",
+              background: "#5B5FEF",
               color: "#FFFFFF",
               fontSize: "0.74rem",
               fontWeight: 700,

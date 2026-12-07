@@ -536,17 +536,17 @@ export function OnboardingFlow({
 
                 <div className="onb-plan-macros mono">
                   <div>
-                    <i style={{ background: "#10B981" }} />
+                    <i style={{ background: "#EC4899" }} />
                     <span>Proteína</span>
                     <strong>{computed.proteinGoal}g</strong>
                   </div>
                   <div>
-                    <i style={{ background: "#F59E0B" }} />
+                    <i style={{ background: "#8B5CF6" }} />
                     <span>Hidratos</span>
                     <strong>{computed.carbsGoal}g</strong>
                   </div>
                   <div>
-                    <i style={{ background: "#2563EB" }} />
+                    <i style={{ background: "#F59E0B" }} />
                     <span>Gorduras</span>
                     <strong>{computed.fatGoal}g</strong>
                   </div>
@@ -557,7 +557,7 @@ export function OnboardingFlow({
               <div className="onb-key-card">
                 <div className="onb-key-head">
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <KeyRound size={14} color="#FF542E" />
+                    <KeyRound size={14} color="#5B5FEF" />
                     <strong>Chave Gemini pessoal (opcional)</strong>
                   </span>
                   <a

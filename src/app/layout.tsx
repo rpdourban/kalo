@@ -1,60 +1,47 @@
 import type { Metadata, Viewport } from "next";
-import {
-  JetBrains_Mono,
-  Plus_Jakarta_Sans,
-  Space_Grotesk,
-} from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const spaceGrotesk = Space_Grotesk({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-display",
-  weight: ["500", "600", "700"],
-  display: "swap",
-});
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-sans",
   weight: ["400", "500", "600", "700", "800"],
-  display: "swap",
+  variable: "--font-sans",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
+  weight: ["500", "600", "700"],
   variable: "--font-mono",
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Kalo — Nutrição Inteligente & Calorias por Foto",
+  title: "Kalo — A tua super app de nutrição e saúde",
   description:
-    "Tira uma foto, lê códigos de barras ou descreve o que comes. A Kalo calcula TMB/TDEE, calorias, macros e hidratação em segundos.",
+    "Resumo inteligente das tuas refeições, qualidade nutricional, macros, hidratação, jejum e câmara IA.",
   manifest: "/manifest.json",
   icons: {
     icon: [
-      { url: "/icon.png", sizes: "512x512", type: "image/png" },
-      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512.png", type: "image/png", sizes: "512x512" },
     ],
-    shortcut: "/favicon.ico",
     apple: [
       { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "Kalo",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0D0F14",
+  themeColor: "#F5F6F8",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  userScalable: false,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -63,10 +50,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="pt"
-      className={`${spaceGrotesk.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="pt" className={`${inter.variable} ${jetbrainsMono.variable}`}>
       <body>{children}</body>
     </html>
   );

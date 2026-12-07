@@ -2,7 +2,8 @@ export type Sex = "male" | "female";
 export type ActivityLevel = "sedentary" | "light" | "moderate" | "active";
 export type GoalType = "lose" | "maintain" | "gain";
 export type ActiveDeckTab = "overview" | "water" | "fasting" | "pantry" | "week" | "month";
-export type BottomNavTab = "today" | "body" | "profile";
+export type HomeSubTab = "summary" | "meals" | "body";
+export type BottomNavTab = "today" | "profile";
 
 export interface MealIngredient {
   id: string;

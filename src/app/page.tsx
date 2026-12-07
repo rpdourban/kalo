@@ -1,10 +1,18 @@
 "use client";
 
-import { Activity, CalendarDays, Camera, User } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  Bell,
+  ChevronDown,
+  Home,
+  Plus,
+  SlidersHorizontal,
+  User,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AiLoggerSheet } from "@/components/AiLoggerSheet";
 import { AuthAccountModal } from "@/components/AuthAccountModal";
 import { BentoDeck } from "@/components/BentoDeck";
+import { KaloLogo } from "@/components/KaloLogo";
 import { OnboardingFlow } from "@/components/OnboardingFlow";
 import { ProfileView } from "@/components/ProfileView";
 import { RecipeBuilderModal } from "@/components/RecipeBuilderModal";
@@ -13,9 +21,11 @@ import { RulesOnboardingModal } from "@/components/RulesOnboardingModal";
 import { TodayLedgerCard } from "@/components/TodayLedgerCard";
 import {
   createInitialState,
+  formatDateHeading,
   getDayTotals,
   getEffectiveKcalGoal,
   getLocalDateKey,
+  shiftDateKey,
 } from "@/lib/nutrition";
 import {
   dispatchGentleNotification,
@@ -41,12 +51,15 @@ import type {
   BottomNavTab,
   DrinkLog,
   DrinkPreset,
+  HomeSubTab,
   KaloState,
   MealEntry,
   MealReminder,
   PantryItem,
   UserProfile,
 } from "@/types/kalo";
+
+const PT_SHORT_DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 function currentTimeHHMM() {
   const now = new Date();
@@ -60,12 +73,14 @@ export default function HomePage() {
   const [clientReady, setClientReady] = useState(false);
   const [todayKey, setTodayKey] = useState<string>("2026-12-06");
   const [selectedDate, setSelectedDate] = useState<string>("2026-12-06");
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const hydratedRef = useRef(false);
   const remindersRef = useRef<MealReminder[]>(state.reminders);
   const [authUser, setAuthUser] = useState<{ id: string; email?: string } | null>(
     null
   );
   const [bottomTab, setBottomTab] = useState<BottomNavTab>("today");
+  const [homeSubTab, setHomeSubTab] = useState<HomeSubTab>("summary");
   const [deckTab, setDeckTab] = useState<ActiveDeckTab>("overview");
   const [showAiSheet, setShowAiSheet] = useState(false);
   const [aiInitialMode, setAiInitialMode] = useState<
@@ -146,7 +161,7 @@ export default function HomePage() {
     setToast(message);
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
-    }, 2800);
+    }, 2600);
   }
 
   function openAiStudio(mode: "camera" | "barcode" | "text") {
@@ -183,6 +198,7 @@ export default function HomePage() {
     }
 
     setBottomTab("today");
+    setHomeSubTab("summary");
     notify(`Plano pronto: ${updatedProfile.baseKcalGoal} kcal/dia`);
   }
 
@@ -196,7 +212,7 @@ export default function HomePage() {
       carbs: 48,
       fat: 18,
       protein: 41,
-      accentColor: "#FF542E",
+      accentColor: "#5B5FEF",
       confidence: "alta",
       source: "local-estimator",
       ingredients: [
@@ -241,13 +257,27 @@ export default function HomePage() {
     selectedDate === todayKey ? totals.todayActivity.burnedKcal : 0
   );
 
-  const loggedDatesSet = new Set<string>();
-  for (const m of state.meals) {
-    loggedDatesSet.add(m.loggedDate || todayKey);
-  }
-  for (const d of state.drinks) {
-    loggedDatesSet.add(d.loggedDate || todayKey);
-  }
+  const loggedDatesSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of state.meals) set.add(m.loggedDate || todayKey);
+    for (const d of state.drinks) set.add(d.loggedDate || todayKey);
+    return set;
+  }, [state.meals, state.drinks, todayKey]);
+
+  const weekDays = useMemo(() => {
+    return Array.from({ length: 7 }).map((_, idx) => {
+      const dateKey = shiftDateKey(todayKey, idx - 6);
+      const [y, m, d] = dateKey.split("-").map(Number);
+      const dow = new Date(y, (m || 1) - 1, d || 1).getDay();
+      return {
+        dateKey,
+        dayName: PT_SHORT_DAYS[dow] || "",
+        dayNum: d || 1,
+        isSelected: dateKey === selectedDate,
+        hasLogs: loggedDatesSet.has(dateKey),
+      };
+    });
+  }, [todayKey, selectedDate, loggedDatesSet]);
 
   function handleDuplicateMeal(meal: MealEntry) {
     const tempId = `m-${Date.now()}`;
@@ -345,7 +375,6 @@ export default function HomePage() {
 
     setShowAiSheet(false);
     setBottomTab("today");
-    if (deckTab === "water") setDeckTab("overview");
     notify(
       result.detectedDrink
         ? `+${result.kcal} kcal e ${result.detectedDrink.volumeMl} ml registados`
@@ -389,7 +418,6 @@ export default function HomePage() {
       ...prev,
       pantry: [recipe, ...prev.pantry],
     }));
-    setDeckTab("pantry");
     notify(`Receita "${recipe.title}" guardada na Despensa!`);
   }
 
@@ -645,6 +673,8 @@ export default function HomePage() {
   }
 
   const activeRemindersCount = state.reminders.filter((r) => r.enabled).length;
+  const headingLabel = formatDateHeading(selectedDate, todayKey);
+  const isToday = selectedDate === todayKey;
 
   // Render full-screen mandatory TMB/TDEE Onboarding before entering the app
   if (!clientReady || !state.profile.onboardingCompleted) {
@@ -684,78 +714,206 @@ export default function HomePage() {
   return (
     <div className="kalo-viewport">
       <main className="kalo-shell">
+        {/* Minimal Airy Header */}
+        <header className="airy-topbar">
+          <KaloLogo size={26} showWordmark wordmarkTone="dark" />
+
+          {bottomTab === "today" ? (
+            <button
+              id="btn-date-drawer"
+              type="button"
+              className={`date-dropdown-pill ${calendarOpen ? "open" : ""}`}
+              onClick={() => setCalendarOpen((v) => !v)}
+              aria-expanded={calendarOpen}
+              aria-label="Selecionar data no calendário"
+            >
+              {!isToday && (
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: "#5B5FEF",
+                  }}
+                />
+              )}
+              <span>{headingLabel}</span>
+              <ChevronDown
+                size={13}
+                style={{
+                  transform: calendarOpen ? "rotate(180deg)" : "none",
+                  transition: "transform 0.16s ease",
+                }}
+              />
+            </button>
+          ) : (
+            <span
+              style={{ fontSize: "0.84rem", fontWeight: 700, color: "#111318" }}
+            >
+              Perfil
+            </span>
+          )}
+
+          <div className="topbar-actions">
+            <button
+              id="btn-open-reminders"
+              type="button"
+              className="icon-chip-light"
+              onClick={() => setShowRemindersModal(true)}
+              title="Lembretes de refeições"
+              aria-label="Lembretes de refeições"
+            >
+              <Bell size={14} />
+              {activeRemindersCount > 0 && (
+                <span className="reminder-dot-badge" />
+              )}
+            </button>
+            <button
+              id="btn-open-rules"
+              type="button"
+              className="icon-chip-light"
+              onClick={() => setShowRulesModal(true)}
+              title="Configurar plano TMB/TDEE e regras"
+              aria-label="Configurar plano TMB/TDEE e regras"
+            >
+              <SlidersHorizontal size={14} />
+            </button>
+          </div>
+        </header>
+
+        {/* Collapsible 7-Day Calendar Drawer */}
+        {bottomTab === "today" && calendarOpen && (
+          <div className="week-drawer">
+            <div className="week-ribbon" role="tablist" aria-label="Selecionar dia">
+              {weekDays.map((d) => (
+                <button
+                  key={d.dateKey}
+                  type="button"
+                  role="tab"
+                  aria-selected={d.isSelected}
+                  className={`week-day-pill ${d.isSelected ? "selected" : ""}`}
+                  onClick={() => {
+                    setSelectedDate(d.dateKey);
+                    setCalendarOpen(false);
+                  }}
+                >
+                  <span className="week-day-name">{d.dayName}</span>
+                  <span className="week-day-num tabular">{d.dayNum}</span>
+                  <span
+                    className={`week-day-dot ${d.hasLogs ? "logged" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Bright-Inspired Editorial Top Sub-Tabs (Resumo · Refeições · Corpo) */}
+        {bottomTab === "today" && (
+          <div className="bright-subtabs" role="tablist" aria-label="Secções principais">
+            <button
+              id="tab-summary"
+              type="button"
+              role="tab"
+              aria-selected={homeSubTab === "summary"}
+              className={`bright-subtab ${homeSubTab === "summary" ? "active" : ""}`}
+              onClick={() => setHomeSubTab("summary")}
+            >
+              Resumo
+            </button>
+            <button
+              id="tab-meals"
+              type="button"
+              role="tab"
+              aria-selected={homeSubTab === "meals"}
+              className={`bright-subtab ${homeSubTab === "meals" ? "active" : ""}`}
+              onClick={() => setHomeSubTab("meals")}
+            >
+              Refeições
+            </button>
+            <button
+              id="tab-body"
+              type="button"
+              role="tab"
+              aria-selected={homeSubTab === "body"}
+              className={`bright-subtab ${homeSubTab === "body" ? "active" : ""}`}
+              onClick={() => setHomeSubTab("body")}
+            >
+              Corpo
+            </button>
+          </div>
+        )}
+
+        {/* Active View Body */}
         {bottomTab === "today" ? (
-          <TodayLedgerCard
-            profile={state.profile}
-            selectedDate={selectedDate}
-            todayKey={todayKey}
-            loggedDatesSet={loggedDatesSet}
-            onSelectDate={(dk) => setSelectedDate(dk)}
-            meals={totals.dayMeals}
-            mealTotals={totals.meals}
-            drinkTotals={totals.drinks}
-            effectiveGoal={effectiveGoal}
-            activeRemindersCount={activeRemindersCount}
-            onOpenReminders={() => setShowRemindersModal(true)}
-            onOpenRules={() => setShowRulesModal(true)}
-            onOpenAiCapture={openAiStudio}
-            onQuickWater={() =>
-              handleLogDrink({
-                id: "water",
-                name: "Água",
-                label: "ÁGUA",
-                volumeMl: 250,
-                hydrationEfficiency: 1,
-                caffeineMg: 0,
-                liquidColor: "#0EA5E9",
-                bgTint: "#E0F2FE",
-                fillPercent: 34,
-              })
-            }
-            onOpenBodyHydration={() => {
-              setDeckTab("water");
-              setBottomTab("body");
-            }}
-            onQuickSampleMeal={handleQuickSampleMeal}
-            onUpdateMeal={handleUpdateMeal}
-            onDuplicateMeal={handleDuplicateMeal}
-            onSaveToPantry={handleSaveToPantry}
-            onDeleteMeal={handleDeleteMeal}
-          />
-        ) : bottomTab === "body" ? (
-          <BentoDeck
-            activeTab={deckTab}
-            onChangeTab={setDeckTab}
-            weights={state.weights}
-            latestWeight={totals.latestWeight}
-            targetWeightKg={state.profile.targetWeightKg}
-            weightDelta={totals.weightDelta}
-            activityWeek={state.activityWeek}
-            todayActivity={totals.todayActivity}
-            avgSteps={totals.avgSteps}
-            pantry={state.pantry}
-            fasting={state.fasting}
-            weeklyCalories={state.weeklyCalories}
-            todayKcal={
-              selectedDate === todayKey
-                ? totals.meals.kcal
-                : getDayTotals(state, todayKey, todayKey).meals.kcal
-            }
-            effectiveGoalTotal={effectiveGoal.total}
-            drinks={totals.dayDrinks}
-            drinkTotals={totals.drinks}
-            waterGoalMl={state.profile.waterGoalMl}
-            caffeineLimitMg={state.profile.caffeineLimitMg}
-            onLogDrink={handleLogDrink}
-            onDeleteDrink={handleDeleteDrink}
-            onAddPantryItem={handleAddPantryItem}
-            onDeletePantryItem={handleDeletePantryItem}
-            onOpenRecipeBuilder={() => setShowRecipeModal(true)}
-            onToggleFasting={handleToggleFasting}
-            onChangeFastingTarget={handleChangeFastingTarget}
-            onLogWeight={handleLogWeight}
-            onLogWorkout={handleLogWorkout}
-          />
+          homeSubTab === "body" ? (
+            <BentoDeck
+              activeTab={deckTab}
+              onChangeTab={setDeckTab}
+              weights={state.weights}
+              latestWeight={totals.latestWeight}
+              targetWeightKg={state.profile.targetWeightKg}
+              weightDelta={totals.weightDelta}
+              activityWeek={state.activityWeek}
+              todayActivity={totals.todayActivity}
+              avgSteps={totals.avgSteps}
+              fasting={state.fasting}
+              weeklyCalories={state.weeklyCalories}
+              todayKcal={
+                selectedDate === todayKey
+                  ? totals.meals.kcal
+                  : getDayTotals(state, todayKey, todayKey).meals.kcal
+              }
+              effectiveGoalTotal={effectiveGoal.total}
+              drinks={totals.dayDrinks}
+              drinkTotals={totals.drinks}
+              waterGoalMl={state.profile.waterGoalMl}
+              caffeineLimitMg={state.profile.caffeineLimitMg}
+              onLogDrink={handleLogDrink}
+              onDeleteDrink={handleDeleteDrink}
+              onToggleFasting={handleToggleFasting}
+              onChangeFastingTarget={handleChangeFastingTarget}
+              onLogWeight={handleLogWeight}
+              onLogWorkout={handleLogWorkout}
+            />
+          ) : (
+            <TodayLedgerCard
+              subTab={homeSubTab}
+              profile={state.profile}
+              selectedDate={selectedDate}
+              todayKey={todayKey}
+              meals={totals.dayMeals}
+              pantry={state.pantry}
+              todayActivity={totals.todayActivity}
+              mealTotals={totals.meals}
+              drinkTotals={totals.drinks}
+              effectiveGoal={effectiveGoal}
+              onSwitchSubTab={setHomeSubTab}
+              onOpenAiCapture={openAiStudio}
+              onQuickWater={() =>
+                handleLogDrink({
+                  id: "water",
+                  name: "Água",
+                  label: "ÁGUA",
+                  volumeMl: 250,
+                  hydrationEfficiency: 1,
+                  caffeineMg: 0,
+                  liquidColor: "#00A6FB",
+                  bgTint: "#E3F4FE",
+                  fillPercent: 34,
+                })
+              }
+              onQuickSampleMeal={handleQuickSampleMeal}
+              onUpdateMeal={handleUpdateMeal}
+              onDuplicateMeal={handleDuplicateMeal}
+              onSaveToPantry={handleSaveToPantry}
+              onDeleteMeal={handleDeleteMeal}
+              onAddPantryItem={handleAddPantryItem}
+              onDeletePantryItem={handleDeletePantryItem}
+              onOpenRecipeBuilder={() => setShowRecipeModal(true)}
+            />
+          )
         ) : (
           <ProfileView
             state={state}
@@ -776,49 +934,37 @@ export default function HomePage() {
           />
         )}
 
-        {/* Dynamic Island Floating Command Dock + Signal Coral Shutter Orb */}
-        <nav className="bottom-dock" aria-label="Navegação principal">
-          <div className="dock-island">
-            <button
-              id="nav-today"
-              type="button"
-              className={`dock-nav-btn ${bottomTab === "today" ? "active" : ""}`}
-              onClick={() => setBottomTab("today")}
-            >
-              <CalendarDays size={16} />
-              <span>Diário</span>
-            </button>
-
-            <button
-              id="nav-body"
-              type="button"
-              className={`dock-nav-btn ${bottomTab === "body" ? "active" : ""}`}
-              onClick={() => setBottomTab("body")}
-            >
-              <Activity size={16} />
-              <span>Corpo</span>
-            </button>
-
-            <button
-              id="nav-profile"
-              type="button"
-              className={`dock-nav-btn ${bottomTab === "profile" ? "active" : ""}`}
-              onClick={() => setBottomTab("profile")}
-            >
-              <User size={16} />
-              <span>Perfil</span>
-            </button>
-          </div>
+        {/* Bright Airy Frosted Bottom Bar */}
+        <nav className="bright-bottom-nav" aria-label="Navegação principal">
+          <button
+            id="nav-today"
+            type="button"
+            className={`bright-nav-item ${bottomTab === "today" ? "active" : ""}`}
+            onClick={() => setBottomTab("today")}
+          >
+            <Home size={20} strokeWidth={bottomTab === "today" ? 2.4 : 1.9} />
+            <span>Início</span>
+          </button>
 
           <button
             id="btn-open-ai-logger"
             type="button"
-            className="dock-shutter-orb"
+            className="bright-plus-orb"
             onClick={() => openAiStudio("camera")}
             aria-label="Abrir câmara, código de barras ou registo por voz"
-            title="Câmara, Código de Barras & IA"
+            title="Fotografar refeição, código de barras ou voz"
           >
-            <Camera size={23} />
+            <Plus size={22} strokeWidth={2.5} />
+          </button>
+
+          <button
+            id="nav-profile"
+            type="button"
+            className={`bright-nav-item ${bottomTab === "profile" ? "active" : ""}`}
+            onClick={() => setBottomTab("profile")}
+          >
+            <User size={20} strokeWidth={bottomTab === "profile" ? 2.4 : 1.9} />
+            <span>Perfil</span>
           </button>
         </nav>
 

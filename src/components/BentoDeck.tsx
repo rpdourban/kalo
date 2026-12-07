@@ -3,11 +3,9 @@
 import {
   ArrowDown,
   ArrowUp,
-  ChefHat,
   Droplets,
   Footprints,
   Moon,
-  Package,
   Plus,
   Trash2,
   TrendingUp,
@@ -22,7 +20,6 @@ import type {
   DrinkLog,
   DrinkPreset,
   FastingState,
-  PantryItem,
   WeightEntry,
 } from "@/types/kalo";
 
@@ -36,7 +33,6 @@ interface BentoDeckProps {
   activityWeek: ActivityDay[];
   todayActivity: ActivityDay;
   avgSteps: number;
-  pantry: PantryItem[];
   fasting: FastingState;
   weeklyCalories: { day: string; kcal: number; goal: number }[];
   todayKcal: number;
@@ -52,9 +48,6 @@ interface BentoDeckProps {
   caffeineLimitMg: number;
   onLogDrink: (preset: DrinkPreset) => void;
   onDeleteDrink: (id: string) => void;
-  onAddPantryItem: (item: PantryItem) => void;
-  onDeletePantryItem: (id: string) => void;
-  onOpenRecipeBuilder: () => void;
   onToggleFasting: () => void;
   onChangeFastingTarget: (hours: number) => void;
   onLogWeight: (kg: number) => void;
@@ -76,7 +69,7 @@ function getFastingStage(elapsedMs: number): { label: string; detail: string } {
   const hrs = elapsedMs / (1000 * 60 * 60);
   if (hrs < 4) return { label: "Digestão", detail: "Energia da última refeição" };
   if (hrs < 12) return { label: "Estabilização", detail: "Insulina em queda" };
-  if (hrs < 16) return { label: "Queima de gordura", detail: "Lipólise ativa" };
+  if (hrs < 16) return { label: "Lipólise", detail: "Queima de gordura ativa" };
   return { label: "Autofagia", detail: "Renovação celular" };
 }
 
@@ -90,7 +83,6 @@ export function BentoDeck({
   activityWeek,
   todayActivity,
   avgSteps,
-  pantry,
   fasting,
   weeklyCalories,
   todayKcal,
@@ -101,9 +93,6 @@ export function BentoDeck({
   caffeineLimitMg,
   onLogDrink,
   onDeleteDrink,
-  onAddPantryItem,
-  onDeletePantryItem,
-  onOpenRecipeBuilder,
   onToggleFasting,
   onChangeFastingTarget,
   onLogWeight,
@@ -199,37 +188,23 @@ export function BentoDeck({
     Math.round((drinkTotals.caffeineMg / Math.max(1, caffeineLimitMg)) * 100)
   );
 
-  const showAll = activeTab === "overview";
+  const showAll = activeTab === "overview" || activeTab === "pantry";
   const showChart = showAll || activeTab === "month" || activeTab === "week";
   const showMetrics = showAll || activeTab === "month" || activeTab === "week";
   const showWater = showAll || activeTab === "water";
   const showFasting = showAll || activeTab === "fasting";
-  const showPantry = showAll || activeTab === "pantry";
 
   return (
-    <section className="corpo-view" aria-label="Corpo, hidratação, jejum e evolução">
-      {/* Header */}
-      <header className="corpo-header" style={{ gap: 8 }}>
-        <div style={{ minWidth: 0 }}>
-          <h1 className="corpo-title">Corpo & Ritmo</h1>
-          <div style={{ fontSize: "0.74rem", color: "#525969", marginTop: 2 }}>
-            Evolução, hidratação, jejum e despensa
-          </div>
-        </div>
-        <span
-          className="cockpit-meta-pill mono"
-          style={{ whiteSpace: "nowrap", flexShrink: 0 }}
-        >
-          {latestWeight.toFixed(1)} kg · {waterPct}%
-        </span>
-      </header>
-
-      {/* Filter Pills */}
+    <section
+      className="airy-stack"
+      aria-label="Corpo, hidratação, jejum e evolução"
+    >
+      {/* Clean 4-pill Filter Row */}
       <div className="pill-row" role="tablist" aria-label="Filtrar secções do corpo">
         <button
           id="pill-overview"
           type="button"
-          className={`deck-pill ${activeTab === "overview" ? "active" : ""}`}
+          className={`deck-pill ${showAll ? "active" : ""}`}
           onClick={() => onChangeTab("overview")}
         >
           <span>Tudo</span>
@@ -241,8 +216,8 @@ export function BentoDeck({
           className={`deck-pill ${activeTab === "water" ? "active" : ""}`}
           onClick={() => onChangeTab(activeTab === "water" ? "overview" : "water")}
         >
-          <Droplets size={12} color={activeTab === "water" ? "#38BDF8" : "#0EA5E9"} />
-          <span>Água</span>
+          <Droplets size={12} color={activeTab === "water" ? "#7DD3FC" : "#00A6FB"} />
+          <span>Hidratação</span>
         </button>
 
         <button
@@ -253,20 +228,8 @@ export function BentoDeck({
             onChangeTab(activeTab === "fasting" ? "overview" : "fasting")
           }
         >
-          <Moon size={12} color={activeTab === "fasting" ? "#FCD34D" : "#F59E0B"} />
+          <Moon size={12} color={activeTab === "fasting" ? "#C7CBFF" : "#5B5FEF"} />
           <span>Jejum</span>
-        </button>
-
-        <button
-          id="pill-pantry"
-          type="button"
-          className={`deck-pill ${activeTab === "pantry" ? "active" : ""}`}
-          onClick={() =>
-            onChangeTab(activeTab === "pantry" ? "overview" : "pantry")
-          }
-        >
-          <Package size={12} color={activeTab === "pantry" ? "#34D399" : "#10B981"} />
-          <span>Despensa</span>
         </button>
 
         <button
@@ -281,30 +244,35 @@ export function BentoDeck({
             )
           }
         >
-          <TrendingUp size={12} color={activeTab === "month" || activeTab === "week" ? "#FF8F70" : "#FF542E"} />
+          <TrendingUp
+            size={12}
+            color={
+              activeTab === "month" || activeTab === "week" ? "#6EE7B7" : "#10C65A"
+            }
+          />
           <span>Evolução</span>
         </button>
       </div>
 
-      {/* 1. Obsidian Dual-Axis Chart: Weight vs Average Calories */}
+      {/* 1. Pure White Gallery Chart: Weight vs Average Calories */}
       {showChart && (
-        <div className="obsidian-card">
+        <div className="deck-panel-light">
           <div className="deck-panel-head">
             <div style={{ minWidth: 0 }}>
               <span className="deck-panel-title">Peso vs. Média Calórica</span>
-              <div className="deck-panel-sub mono">
+              <div className="deck-panel-sub tabular">
                 Média {avgWeeklyKcal} kcal/dia · {latestWeight.toFixed(1)} kg
               </div>
             </div>
             <span
-              className="mono"
+              className="tabular"
               style={{
-                fontSize: "0.68rem",
+                fontSize: "0.69rem",
                 fontWeight: 700,
                 padding: "4px 9px",
                 borderRadius: 999,
-                background: "rgba(16, 185, 129, 0.18)",
-                color: "#6EE7B7",
+                background: "#E6F9EE",
+                color: "#0B9A45",
                 whiteSpace: "nowrap",
                 flexShrink: 0,
               }}
@@ -325,7 +293,7 @@ export function BentoDeck({
               x2="314"
               y1={94 - Math.round((effectiveGoalTotal / maxWeekKcal) * 74)}
               y2={94 - Math.round((effectiveGoalTotal / maxWeekKcal) * 74)}
-              stroke="rgba(255,255,255,0.16)"
+              stroke="#E5E8F0"
               strokeDasharray="4 4"
             />
 
@@ -334,6 +302,7 @@ export function BentoDeck({
               const x = 11 + idx * 46;
               const y = 94 - barH;
               const over = d.kcal > d.goal;
+              const isTodayBar = idx === liveWeek.length - 1;
               return (
                 <g key={`${d.day}-${idx}`}>
                   <rect
@@ -344,15 +313,17 @@ export function BentoDeck({
                     rx="6"
                     fill={
                       over
-                        ? "rgba(255, 84, 46, 0.72)"
-                        : "rgba(16, 185, 129, 0.52)"
+                        ? "rgba(255, 77, 79, 0.78)"
+                        : isTodayBar
+                          ? "#00A6FB"
+                          : "#DCEAFE"
                     }
                   />
                   <text
                     x={x + 11}
                     y="110"
                     textAnchor="middle"
-                    fill="#929AB0"
+                    fill={isTodayBar ? "#111318" : "#9AA1AD"}
                     fontSize="9.5"
                     fontWeight="600"
                   >
@@ -365,7 +336,7 @@ export function BentoDeck({
             <path
               d={dualWeightPath}
               fill="none"
-              stroke="#FF542E"
+              stroke="#5B5FEF"
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -376,25 +347,25 @@ export function BentoDeck({
                 cx={pt.x}
                 cy={pt.y}
                 r="3.5"
-                fill="#14171F"
-                stroke="#FF542E"
+                fill="#FFFFFF"
+                stroke="#5B5FEF"
                 strokeWidth="2.2"
               />
             ))}
           </svg>
 
-          <div className="chart-legend mono">
+          <div className="chart-legend tabular">
             <span>
-              <i style={{ background: "#10B981" }} /> Calorias (kcal)
+              <i style={{ background: "#00A6FB" }} /> Calorias (kcal)
             </span>
             <span>
-              <i style={{ background: "#FF542E" }} /> Peso (kg)
+              <i style={{ background: "#5B5FEF" }} /> Peso (kg)
             </span>
           </div>
         </div>
       )}
 
-      {/* 2. Two-Column Porcelain Bento: Weight + Activity */}
+      {/* 2. Two-Column Gallery White Bento: Weight + Activity */}
       {showMetrics && (
         <div className="bento-two-col">
           <button
@@ -413,9 +384,9 @@ export function BentoDeck({
               </div>
               <span className="bento-circle-badge">
                 {weightDelta <= 0 ? (
-                  <ArrowDown size={15} />
+                  <ArrowDown size={14} />
                 ) : (
-                  <ArrowUp size={15} />
+                  <ArrowUp size={14} />
                 )}
               </span>
             </div>
@@ -429,8 +400,8 @@ export function BentoDeck({
               >
                 <defs>
                   <linearGradient id="weightFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#FF542E" stopOpacity="0.24" />
-                    <stop offset="100%" stopColor="#FF542E" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#FF4D4F" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#FF4D4F" stopOpacity="0" />
                   </linearGradient>
                 </defs>
                 {weights.length <= 1 && (
@@ -439,7 +410,7 @@ export function BentoDeck({
                     x2="132"
                     y1={lastPt.y}
                     y2={lastPt.y}
-                    stroke="rgba(255,84,46,0.28)"
+                    stroke="rgba(255,77,79,0.28)"
                     strokeWidth="2"
                     strokeDasharray="4 4"
                     strokeLinecap="round"
@@ -452,7 +423,7 @@ export function BentoDeck({
                   <path
                     d={linePath}
                     fill="none"
-                    stroke="#FF542E"
+                    stroke="#FF4D4F"
                     strokeWidth="2.4"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -463,7 +434,7 @@ export function BentoDeck({
                   cy={lastPt.y}
                   r="4.2"
                   fill="#FFFFFF"
-                  stroke="#FF542E"
+                  stroke="#FF4D4F"
                   strokeWidth="2.4"
                 />
               </svg>
@@ -471,7 +442,7 @@ export function BentoDeck({
 
             <div className="bento-card-footer">
               <div>
-                <div className="bento-big-num mono">
+                <div className="bento-big-num tabular">
                   {latestWeight.toFixed(1)}
                 </div>
                 <div className="bento-foot-lbl">
@@ -479,7 +450,7 @@ export function BentoDeck({
                 </div>
               </div>
               <div className="bento-right-metric">
-                <div className="bento-big-num mono">
+                <div className="bento-big-num tabular">
                   {weightDelta > 0
                     ? `+${weightDelta.toFixed(1)}`
                     : weightDelta.toFixed(1)}
@@ -498,12 +469,12 @@ export function BentoDeck({
             <div className="bento-card-head">
               <div>
                 <div className="bento-card-title">Atividade</div>
-                <div className="bento-card-sub mono">
+                <div className="bento-card-sub tabular">
                   {todayActivity.burnedKcal} kcal queimadas
                 </div>
               </div>
               <span className="bento-circle-badge">
-                <Footprints size={15} />
+                <Footprints size={14} />
               </span>
             </div>
 
@@ -528,11 +499,11 @@ export function BentoDeck({
 
             <div className="bento-card-footer">
               <div>
-                <div className="bento-big-num mono">{todayActivity.steps}</div>
+                <div className="bento-big-num tabular">{todayActivity.steps}</div>
                 <div className="bento-foot-lbl">Passos</div>
               </div>
               <div className="bento-right-metric">
-                <div className="bento-big-num mono">{avgSteps}</div>
+                <div className="bento-big-num tabular">{avgSteps}</div>
                 <div className="bento-foot-lbl">Média 7d</div>
               </div>
             </div>
@@ -549,20 +520,21 @@ export function BentoDeck({
                 className="deck-panel-title"
                 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
               >
-                <Droplets size={15} color="#0EA5E9" />
+                <Droplets size={15} color="#00A6FB" />
                 <span>Hidratação & Cafeína</span>
               </div>
-              <div className="deck-panel-sub mono">
-                {drinkTotals.hydrationMl}/{waterGoalMl} ml · {drinkTotals.caffeineMg}/{caffeineLimitMg} mg caf.
+              <div className="deck-panel-sub tabular">
+                {drinkTotals.hydrationMl}/{waterGoalMl} ml ·{" "}
+                {drinkTotals.caffeineMg}/{caffeineLimitMg} mg caf.
               </div>
             </div>
             <span
-              className="mono"
+              className="tabular"
               style={{
-                fontSize: "0.75rem",
+                fontSize: "0.74rem",
                 fontWeight: 700,
                 color: "#0284C7",
-                background: "rgba(14,165,233,0.12)",
+                background: "#E3F4FE",
                 padding: "4px 9px",
                 borderRadius: 999,
                 whiteSpace: "nowrap",
@@ -573,7 +545,6 @@ export function BentoDeck({
             </span>
           </div>
 
-          {/* Dual progress tracks */}
           <div
             style={{
               display: "grid",
@@ -582,49 +553,44 @@ export function BentoDeck({
               marginBottom: 12,
             }}
           >
-            <div>
+            <div
+              style={{
+                height: 6,
+                borderRadius: 6,
+                background: "#E3F4FE",
+                overflow: "hidden",
+              }}
+            >
               <div
                 style={{
-                  height: 6,
+                  width: `${waterPct}%`,
+                  height: "100%",
+                  background: "#00A6FB",
                   borderRadius: 6,
-                  background: "rgba(14,165,233,0.14)",
-                  overflow: "hidden",
+                  transition: "width 0.4s ease",
                 }}
-              >
-                <div
-                  style={{
-                    width: `${waterPct}%`,
-                    height: "100%",
-                    background: "linear-gradient(90deg, #38BDF8, #0284C7)",
-                    borderRadius: 6,
-                    transition: "width 0.4s ease",
-                  }}
-                />
-              </div>
+              />
             </div>
-            <div>
+            <div
+              style={{
+                height: 6,
+                borderRadius: 6,
+                background: "#FEF4E2",
+                overflow: "hidden",
+              }}
+            >
               <div
                 style={{
-                  height: 6,
+                  width: `${caffeinePct}%`,
+                  height: "100%",
+                  background: "#F59E0B",
                   borderRadius: 6,
-                  background: "rgba(245,158,11,0.16)",
-                  overflow: "hidden",
+                  transition: "width 0.4s ease",
                 }}
-              >
-                <div
-                  style={{
-                    width: `${caffeinePct}%`,
-                    height: "100%",
-                    background: "#F59E0B",
-                    borderRadius: 6,
-                    transition: "width 0.4s ease",
-                  }}
-                />
-              </div>
+              />
             </div>
           </div>
 
-          {/* 4 Animated Wave Drink Cards */}
           <div className="drink-cards-grid" aria-label="Registo rápido de bebidas">
             {DRINK_PRESETS.map((preset) => (
               <button
@@ -636,7 +602,7 @@ export function BentoDeck({
                 onClick={() => onLogDrink(preset)}
               >
                 <span className="drink-card-label">{preset.label}</span>
-                <span className="drink-card-ml mono">{preset.volumeMl} ml</span>
+                <span className="drink-card-ml tabular">{preset.volumeMl} ml</span>
                 <div
                   className="drink-liquid"
                   style={{
@@ -663,13 +629,12 @@ export function BentoDeck({
             ))}
           </div>
 
-          {/* Today's logged drinks */}
           {drinks.length > 0 && (
             <div
               style={{
                 marginTop: 12,
                 paddingTop: 10,
-                borderTop: "1px solid rgba(13,15,20,0.08)",
+                borderTop: "1px solid #F0F2F5",
                 display: "flex",
                 flexDirection: "column",
                 gap: 6,
@@ -685,7 +650,7 @@ export function BentoDeck({
                     gap: 8,
                     padding: "7px 10px",
                     borderRadius: 12,
-                    background: "#F3F4F7",
+                    background: "#F5F6F8",
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -698,12 +663,12 @@ export function BentoDeck({
                         flexShrink: 0,
                       }}
                     />
-                    <span style={{ fontSize: "0.78rem", fontWeight: 700 }}>
+                    <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>
                       {drink.name}
                     </span>
                     <span
-                      className="mono"
-                      style={{ fontSize: "0.7rem", color: "#525969" }}
+                      className="tabular"
+                      style={{ fontSize: "0.7rem", color: "#68707D" }}
                     >
                       {drink.volumeMl} ml
                       {drink.caffeineMg > 0 ? ` · ${drink.caffeineMg}mg` : ""}
@@ -711,8 +676,8 @@ export function BentoDeck({
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span
-                      className="mono"
-                      style={{ fontSize: "0.66rem", color: "#8B92A3" }}
+                      className="tabular"
+                      style={{ fontSize: "0.66rem", color: "#9AA1AD" }}
                     >
                       {drink.time}
                     </span>
@@ -721,7 +686,7 @@ export function BentoDeck({
                       onClick={() => onDeleteDrink(drink.id)}
                       title="Remover bebida"
                       aria-label={`Remover ${drink.name}`}
-                      style={{ color: "#8B92A3", padding: 3 }}
+                      style={{ color: "#9AA1AD", padding: 3 }}
                     >
                       <Trash2 size={13} />
                     </button>
@@ -733,9 +698,9 @@ export function BentoDeck({
         </div>
       )}
 
-      {/* 4. Obsidian Fasting Instrument */}
+      {/* 4. Airy White Fasting Card */}
       {showFasting && (
-        <div className="fasting-card">
+        <div className="fasting-card-airy">
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
               <div className="fasting-title">Jejum</div>
@@ -746,7 +711,7 @@ export function BentoDeck({
                 </span>
               )}
             </div>
-            <div className="fasting-sub mono">
+            <div className="fasting-sub tabular">
               {fasting.isActive
                 ? fastingStage.detail
                 : `${fasting.targetHours}:${24 - fasting.targetHours} · Em pausa`}
@@ -757,7 +722,7 @@ export function BentoDeck({
                 <button
                   key={hrs}
                   type="button"
-                  className={`protocol-chip mono ${
+                  className={`protocol-chip tabular ${
                     fasting.targetHours === hrs ? "active" : ""
                   }`}
                   onClick={() => onChangeFastingTarget(hrs)}
@@ -772,22 +737,22 @@ export function BentoDeck({
                 className="fasting-progress-fill"
                 style={{ width: `${fasting.isActive ? fastPct : 18}%` }}
               >
-                <Utensils size={11} />
+                <Utensils size={10} />
               </div>
               <div className="fasting-progress-rem">
-                <Moon size={11} />
+                <Moon size={10} />
               </div>
             </div>
 
             <div className="fasting-stats-row">
               <div>
-                <div className="fasting-stat-val mono">
+                <div className="fasting-stat-val tabular">
                   {fasting.isActive ? formatDuration(elapsedMs) : "0:00"}
                 </div>
                 <div className="fasting-stat-lbl">Decorrido</div>
               </div>
               <div>
-                <div className="fasting-stat-val mono">
+                <div className="fasting-stat-val tabular">
                   {fasting.isActive
                     ? formatDuration(remainingMs)
                     : `${fasting.targetHours}:00`}
@@ -827,74 +792,7 @@ export function BentoDeck({
         </div>
       )}
 
-      {/* 5. Despensa & Receitas */}
-      {showPantry && (
-        <div className="deck-panel-light">
-          <div className="deck-panel-head">
-            <div>
-              <span className="deck-panel-title">Despensa & Receitas</span>
-              <div className="deck-panel-sub">Repete em 1 toque no Diário</div>
-            </div>
-            <button
-              id="btn-new-recipe"
-              type="button"
-              onClick={onOpenRecipeBuilder}
-              style={{
-                height: 34,
-                padding: "0 12px",
-                borderRadius: 999,
-                background: "#FF542E",
-                color: "#FFFFFF",
-                fontSize: "0.73rem",
-                fontWeight: 700,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-              }}
-            >
-              <ChefHat size={13} />
-              <span>Nova receita</span>
-            </button>
-          </div>
-          {pantry.length === 0 ? (
-            <p style={{ fontSize: "0.78rem", color: "#525969" }}>
-              Sem favoritos ainda. Cria uma receita ou guarda qualquer refeição
-              registada.
-            </p>
-          ) : (
-            <div className="pantry-grid">
-              {pantry.map((item) => (
-                <div key={item.id} className="pantry-card-wrap">
-                  <button
-                    type="button"
-                    className="pantry-btn"
-                    onClick={() => onAddPantryItem(item)}
-                  >
-                    <span className="pantry-btn-title">
-                      {item.isRecipe ? "🍳 " : ""}
-                      {item.title}
-                    </span>
-                    <span className="pantry-btn-meta mono">
-                      {item.kcal} kcal · {item.protein}g P · {item.serving}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="pantry-del-btn"
-                    onClick={() => onDeletePantryItem(item.id)}
-                    title="Remover da Despensa"
-                    aria-label={`Remover ${item.title}`}
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Weight Modal (Obsidian Dark) */}
+      {/* Weight Modal */}
       {showWeightModal && (
         <div
           className="sheet-backdrop"
@@ -925,38 +823,20 @@ export function BentoDeck({
                 marginBottom: 14,
               }}
             >
-              <div
-                style={{
-                  background: "#181B24",
-                  borderRadius: 14,
-                  padding: 10,
-                }}
-              >
-                <div style={{ fontSize: "0.66rem", color: "#929AB0" }}>Atual</div>
+              <div style={{ background: "#1A1D25", borderRadius: 14, padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#9AA1B2" }}>Atual</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {latestWeight.toFixed(1)} kg
                 </div>
               </div>
-              <div
-                style={{
-                  background: "#181B24",
-                  borderRadius: 14,
-                  padding: 10,
-                }}
-              >
-                <div style={{ fontSize: "0.66rem", color: "#929AB0" }}>Objetivo</div>
+              <div style={{ background: "#1A1D25", borderRadius: 14, padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#9AA1B2" }}>Objetivo</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {targetWeightKg.toFixed(1)} kg
                 </div>
               </div>
-              <div
-                style={{
-                  background: "#181B24",
-                  borderRadius: 14,
-                  padding: 10,
-                }}
-              >
-                <div style={{ fontSize: "0.66rem", color: "#929AB0" }}>Média/dia</div>
+              <div style={{ background: "#1A1D25", borderRadius: 14, padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#9AA1B2" }}>Média/dia</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {avgWeeklyKcal}
                 </div>
@@ -998,7 +878,7 @@ export function BentoDeck({
         </div>
       )}
 
-      {/* Activity Modal (Obsidian Dark) */}
+      {/* Activity Modal */}
       {showActivityModal && (
         <div
           className="sheet-backdrop"

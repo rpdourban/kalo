@@ -150,7 +150,7 @@ export function AuthAccountModal({
         <div className="sheet-handle" />
         <div className="sheet-top-bar">
           <div className="sheet-title-badge">
-            <KeyRound size={16} color="#FF542E" />
+            <KeyRound size={16} color="#5B5FEF" />
             <span>{mode === "signup" ? "Criar conta Kalo" : "Entrar na Kalo"}</span>
           </div>
           <button
@@ -169,7 +169,7 @@ export function AuthAccountModal({
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
             gap: 6,
-            background: "#181B24",
+            background: "#1A1D25",
             padding: 4,
             borderRadius: 14,
             marginBottom: 14,
@@ -186,8 +186,8 @@ export function AuthAccountModal({
               borderRadius: 10,
               fontSize: "0.8rem",
               fontWeight: 700,
-              background: mode === "signup" ? "#FAFBFC" : "transparent",
-              color: mode === "signup" ? "#0D0F14" : "#929AB0",
+              background: mode === "signup" ? "#FFFFFF" : "transparent",
+              color: mode === "signup" ? "#111318" : "#9AA1B2",
             }}
           >
             Criar conta
@@ -203,8 +203,8 @@ export function AuthAccountModal({
               borderRadius: 10,
               fontSize: "0.8rem",
               fontWeight: 700,
-              background: mode === "signin" ? "#FAFBFC" : "transparent",
-              color: mode === "signin" ? "#0D0F14" : "#929AB0",
+              background: mode === "signin" ? "#FFFFFF" : "transparent",
+              color: mode === "signin" ? "#111318" : "#9AA1B2",
             }}
           >
             Entrar
@@ -268,8 +268,8 @@ export function AuthAccountModal({
           {mode === "signup" && (
             <div
               style={{
-                background: "#181B24",
-                border: "1px solid rgba(255, 84, 46, 0.35)",
+                background: "#1A1D25",
+                border: "1px solid rgba(91, 95, 239, 0.38)",
                 borderRadius: 16,
                 padding: 12,
                 display: "flex",
@@ -288,7 +288,7 @@ export function AuthAccountModal({
                 <label
                   className="field-label"
                   htmlFor="auth-gemini-key"
-                  style={{ color: "#FAFBFC" }}
+                  style={{ color: "#FFFFFF" }}
                 >
                   A tua Gemini API Key (pessoal)
                 </label>
@@ -298,7 +298,7 @@ export function AuthAccountModal({
                   rel="noreferrer"
                   style={{
                     fontSize: "0.7rem",
-                    color: "#FF8F70",
+                    color: "#7DD3FC",
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 4,

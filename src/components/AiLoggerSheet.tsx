@@ -426,7 +426,7 @@ export function AiLoggerSheet({
 
         <div className="sheet-top-bar">
           <div className="sheet-title-badge">
-            <Sparkles size={16} color="#FF542E" />
+            <Sparkles size={16} color="#5B5FEF" />
             <span>Registar</span>
             <button
               type="button"
@@ -728,9 +728,9 @@ export function AiLoggerSheet({
                   </div>
                 </div>
                 <div className="ai-ratio-bar">
-                  <span style={{ width: `${pShare}%`, background: "#10B981" }} />
-                  <span style={{ width: `${cShare}%`, background: "#F59E0B" }} />
-                  <span style={{ width: `${fShare}%`, background: "#2563EB" }} />
+                  <span style={{ width: `${pShare}%`, background: "#EC4899" }} />
+                  <span style={{ width: `${cShare}%`, background: "#8B5CF6" }} />
+                  <span style={{ width: `${fShare}%`, background: "#F59E0B" }} />
                 </div>
               </div>
 
@@ -777,12 +777,19 @@ export function AiLoggerSheet({
                 ))}
               </div>
 
-              {/* Big thumb-friendly Terracotta confirm button */}
+              {/* Clean Indigo confirm CTA */}
               <button
                 id="btn-confirm-meal"
                 type="button"
-                className="onb-cta-btn"
-                style={{ height: 48, marginBottom: 10 }}
+                className="primary-cta-btn"
+                style={{
+                  marginTop: 0,
+                  marginBottom: 10,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                }}
                 onClick={() => onConfirmMeal(result, source, photoPreview)}
               >
                 <Check size={18} strokeWidth={2.6} />

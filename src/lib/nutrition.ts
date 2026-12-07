@@ -37,7 +37,7 @@ export const DRINK_PRESETS: DrinkPreset[] = [
   {
     id: "green-tea",
     name: "Chá verde",
-    label: "CHÁ VERDE",
+    label: "CHÁ",
     volumeMl: 300,
     hydrationEfficiency: 0.9,
     caffeineMg: 47,
