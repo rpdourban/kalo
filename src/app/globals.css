@@ -2423,3 +2423,25 @@ button {
 @keyframes softPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+/* Portrait orientation lock guard for mobile/iOS PWA */
+.portrait-lock-overlay {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 540px) and (pointer: coarse) {
+  .portrait-lock-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: var(--bg-canvas);
+    color: var(--ink-primary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+  }
+}

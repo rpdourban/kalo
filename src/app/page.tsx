@@ -112,6 +112,15 @@ export default function HomePage() {
 
     void registerKaloServiceWorker();
 
+    try {
+      const orientationApi = window.screen?.orientation as
+        | (ScreenOrientation & { lock?: (mode: string) => Promise<void> })
+        | undefined;
+      void orientationApi?.lock?.("portrait")?.catch(() => {});
+    } catch {
+      // Ignored on browsers that restrict orientation lock (e.g. iOS Safari)
+    }
+
     const remTimer = window.setInterval(() => {
       const due = findDueReminder(remindersRef.current);
       if (due) {
@@ -1047,6 +1056,16 @@ export default function HomePage() {
             {toast}
           </div>
         )}
+
+        <div className="portrait-lock-overlay" aria-hidden="true">
+          <KaloLogo size={42} />
+          <div style={{ fontSize: "1.05rem", fontWeight: 700 }}>
+            Roda o telemóvel para a vertical
+          </div>
+          <div style={{ fontSize: "0.82rem", color: "#68707D", maxWidth: 260 }}>
+            A Kalo foi desenhada para ser usada em modo vertical.
+          </div>
+        </div>
       </main>
     </div>
   );
