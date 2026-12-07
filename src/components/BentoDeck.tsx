@@ -8,6 +8,7 @@ import {
   Moon,
   Package,
   Plus,
+  Trash2,
   Utensils,
   X,
 } from "lucide-react";
@@ -40,7 +41,9 @@ interface BentoDeckProps {
   caffeineRatio: number;
   onLogDrink: (preset: DrinkPreset) => void;
   onAddPantryItem: (item: PantryItem) => void;
+  onDeletePantryItem: (id: string) => void;
   onToggleFasting: () => void;
+  onChangeFastingTarget: (hours: number) => void;
   onLogWeight: (kg: number) => void;
   onLogWorkout: (stepsToAdd: number, burnedKcal: number, workoutName: string) => void;
 }
@@ -70,7 +73,9 @@ export function BentoDeck({
   caffeineRatio,
   onLogDrink,
   onAddPantryItem,
+  onDeletePantryItem,
   onToggleFasting,
+  onChangeFastingTarget,
   onLogWeight,
   onLogWorkout,
 }: BentoDeckProps) {
@@ -97,13 +102,11 @@ export function BentoDeck({
   const remainingMs = Math.max(0, targetMs - elapsedMs);
   const fastPct = Math.min(100, Math.max(12, Math.round((elapsedMs / targetMs) * 100)));
 
-  // Build SVG path for weight sparkline
   const minW = Math.min(...weights.map((w) => w.kg), latestWeight - 0.5);
   const maxW = Math.max(...weights.map((w) => w.kg), latestWeight + 0.5);
   const rangeW = Math.max(0.4, maxW - minW);
   const sparkPoints = weights.map((w, idx) => {
-    const x =
-      weights.length <= 1 ? 70 : 8 + (idx / (weights.length - 1)) * 124;
+    const x = weights.length <= 1 ? 70 : 8 + (idx / (weights.length - 1)) * 124;
     const y = 38 - ((w.kg - minW) / rangeW) * 28;
     return { x, y };
   });
@@ -118,7 +121,6 @@ export function BentoDeck({
 
   const maxSteps = Math.max(...activityWeek.map((a) => a.steps), 10000);
 
-  // Combine weeklyCalories with live todayKcal
   const liveWeek = weeklyCalories.map((d, idx) =>
     idx === weeklyCalories.length - 1
       ? { ...d, kcal: todayKcal, goal: effectiveGoalTotal }
@@ -129,7 +131,6 @@ export function BentoDeck({
     2200
   );
 
-  // Hydration strip segments (8 slots)
   const totalSlots = 8;
   const filledHydrationSlots = Math.min(
     totalSlots,
@@ -139,7 +140,6 @@ export function BentoDeck({
 
   return (
     <div className="bento-deck">
-      {/* Mode switcher pills */}
       <div className="pill-row" role="tablist" aria-label="Secções rápidas">
         <button
           id="pill-water"
@@ -196,7 +196,6 @@ export function BentoDeck({
         </button>
       </div>
 
-      {/* Contextual expanded strip */}
       {activeTab === "water" && (
         <div className="drink-cards-grid" aria-label="Registo rápido de bebidas">
           {DRINK_PRESETS.map((preset) => (
@@ -232,10 +231,25 @@ export function BentoDeck({
               <div>
                 <div className="fasting-title">Jejum</div>
                 <div className="fasting-sub mono">
-                  Meta {fasting.targetHours}h ·{" "}
+                  {fasting.targetHours}:{24 - fasting.targetHours} ·{" "}
                   {fasting.isActive ? "Ativo agora" : "Em pausa"}
                 </div>
               </div>
+            </div>
+
+            <div className="fasting-protocol-row">
+              {[14, 16, 18, 20].map((hrs) => (
+                <button
+                  key={hrs}
+                  type="button"
+                  className={`protocol-chip mono ${
+                    fasting.targetHours === hrs ? "active" : ""
+                  }`}
+                  onClick={() => onChangeFastingTarget(hrs)}
+                >
+                  {hrs}:{24 - hrs}
+                </button>
+              ))}
             </div>
 
             <div className="fasting-progress-track">
@@ -272,7 +286,9 @@ export function BentoDeck({
               className="fasting-toggle-btn"
               onClick={onToggleFasting}
             >
-              {fasting.isActive ? "Terminar jejum" : "Iniciar jejum 16:8"}
+              {fasting.isActive
+                ? "Terminar jejum"
+                : `Iniciar jejum ${fasting.targetHours}:${24 - fasting.targetHours}`}
             </button>
           </div>
 
@@ -302,21 +318,38 @@ export function BentoDeck({
             <span className="deck-panel-title">Despensa rápida</span>
             <span className="deck-panel-sub">1 toque para registar</span>
           </div>
-          <div className="pantry-grid">
-            {pantry.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="pantry-btn"
-                onClick={() => onAddPantryItem(item)}
-              >
-                <span className="pantry-btn-title">{item.title}</span>
-                <span className="pantry-btn-meta mono">
-                  {item.kcal} kcal · {item.protein}g P · {item.serving}
-                </span>
-              </button>
-            ))}
-          </div>
+          {pantry.length === 0 ? (
+            <p style={{ fontSize: "0.78rem", color: "#989da6" }}>
+              Sem favoritos ainda. Toca em qualquer refeição registada e escolhe
+              “Guardar Despensa”.
+            </p>
+          ) : (
+            <div className="pantry-grid">
+              {pantry.map((item) => (
+                <div key={item.id} className="pantry-card-wrap">
+                  <button
+                    type="button"
+                    className="pantry-btn"
+                    onClick={() => onAddPantryItem(item)}
+                  >
+                    <span className="pantry-btn-title">{item.title}</span>
+                    <span className="pantry-btn-meta mono">
+                      {item.kcal} kcal · {item.protein}g P · {item.serving}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pantry-del-btn"
+                    onClick={() => onDeletePantryItem(item.id)}
+                    title="Remover da Despensa"
+                    aria-label={`Remover ${item.title}`}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -339,7 +372,7 @@ export function BentoDeck({
                   <span className="week-bar-val mono">{d.kcal}</span>
                   <div
                     className={`week-bar-pill ${over ? "over" : ""}`}
-                    style={{ height: `${Math.max(14, pct)}%` }}
+                    style={{ height: `${Math.max(10, pct)}%` }}
                   />
                   <span className="week-bar-day">{d.day}</span>
                 </div>
@@ -432,11 +465,11 @@ export function BentoDeck({
           <div className="bento-visual">
             <div className="activity-mini-bars">
               {activityWeek.map((d, idx) => {
-                const pct = Math.max(22, Math.round((d.steps / maxSteps) * 100));
+                const pct = Math.max(18, Math.round((d.steps / maxSteps) * 100));
                 const isToday = idx === activityWeek.length - 1;
                 return (
                   <div
-                    key={d.dayLabel}
+                    key={`${d.dayLabel}-${idx}`}
                     className={`activity-mini-bar ${isToday ? "today" : ""}`}
                     style={{ height: `${pct}%` }}
                   />

@@ -1,8 +1,11 @@
 import type {
   ActivityLevel,
+  DrinkLog,
   DrinkPreset,
   GoalType,
   KaloState,
+  MealEntry,
+  MealIngredient,
   Sex,
   UserProfile,
 } from "@/types/kalo";
@@ -54,6 +57,104 @@ export const DRINK_PRESETS: DrinkPreset[] = [
   },
 ];
 
+export function getLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + deltaDays);
+  return getLocalDateKey(dt);
+}
+
+const PT_MONTHS_SHORT = [
+  "Jan",
+  "Fev",
+  "Mar",
+  "Abr",
+  "Mai",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Set",
+  "Out",
+  "Nov",
+  "Dez",
+];
+
+export function formatDateHeading(dateKey: string, todayKey: string): string {
+  if (dateKey === todayKey) return "Hoje";
+  if (dateKey === shiftDateKey(todayKey, -1)) return "Ontem";
+  if (dateKey === shiftDateKey(todayKey, 1)) return "Amanhã";
+  const [, m, d] = dateKey.split("-").map(Number);
+  return `${d} ${PT_MONTHS_SHORT[(m || 1) - 1] || ""}`;
+}
+
+export function ensureIngredientDensity(ing: MealIngredient): MealIngredient {
+  if (ing.per100g) return ing;
+  const safeGrams = Math.max(1, ing.grams || 100);
+  return {
+    ...ing,
+    per100g: {
+      kcal: (ing.kcal / safeGrams) * 100,
+      carbs: (ing.carbs / safeGrams) * 100,
+      fat: (ing.fat / safeGrams) * 100,
+      protein: (ing.protein / safeGrams) * 100,
+    },
+  };
+}
+
+export function scaleIngredientGrams(
+  ing: MealIngredient,
+  nextGrams: number
+): MealIngredient {
+  const withDensity = ensureIngredientDensity(ing);
+  const clamped = Math.max(0, Math.min(5000, Math.round(nextGrams)));
+  const density = withDensity.per100g!;
+  const factor = clamped / 100;
+
+  return {
+    ...withDensity,
+    grams: clamped,
+    kcal: Math.round(density.kcal * factor),
+    carbs: Math.round(density.carbs * factor),
+    fat: Math.round(density.fat * factor),
+    protein: Math.round(density.protein * factor),
+  };
+}
+
+export function sumIngredients(ingredients: MealIngredient[]) {
+  return ingredients.reduce(
+    (acc, item) => ({
+      totalGrams: acc.totalGrams + Math.max(0, item.grams),
+      kcal: acc.kcal + Math.max(0, item.kcal),
+      carbs: acc.carbs + Math.max(0, item.carbs),
+      fat: acc.fat + Math.max(0, item.fat),
+      protein: acc.protein + Math.max(0, item.protein),
+    }),
+    { totalGrams: 0, kcal: 0, carbs: 0, fat: 0, protein: 0 }
+  );
+}
+
+export function filterMealsForDate(
+  meals: MealEntry[],
+  selectedDate: string,
+  todayKey: string
+): MealEntry[] {
+  return meals.filter((m) => (m.loggedDate || todayKey) === selectedDate);
+}
+
+export function filterDrinksForDate(
+  drinks: DrinkLog[],
+  selectedDate: string,
+  todayKey: string
+): DrinkLog[] {
+  return drinks.filter((d) => (d.loggedDate || todayKey) === selectedDate);
+}
+
 export function calculateGoals(params: {
   sex: Sex;
   age: number;
@@ -64,7 +165,6 @@ export function calculateGoals(params: {
 }) {
   const { sex, age, heightCm, weightKg, activityLevel, goalType } = params;
 
-  // Mifflin-St Jeor equation
   const bmr =
     sex === "male"
       ? 10 * weightKg + 6.25 * heightCm - 5 * age + 5
@@ -86,8 +186,6 @@ export function calculateGoals(params: {
   };
 
   const baseKcalGoal = Math.max(1300, Math.round(tdee + adjustment[goalType]));
-
-  // Balanced high-protein split
   const proteinGoal = Math.round(weightKg * (goalType === "lose" ? 1.85 : 1.7));
   const fatGoal = Math.round((baseKcalGoal * 0.27) / 9);
   const carbsGoal = Math.max(
@@ -107,19 +205,20 @@ export function calculateGoals(params: {
 
 export function getEffectiveKcalGoal(
   profile: UserProfile,
-  todayBurnedKcal: number
+  todayBurnedKcal: number,
+  computedYesterdayUnused?: number
 ): {
   total: number;
   base: number;
   rolloverBonus: number;
   workoutBonus: number;
 } {
-  const rolloverBonus = profile.rolloverUnusedKcal
-    ? Math.max(0, profile.yesterdayUnusedKcal)
-    : 0;
-  const workoutBonus = profile.addBurnedKcal
-    ? Math.max(0, todayBurnedKcal)
-    : 0;
+  const unused =
+    computedYesterdayUnused !== undefined
+      ? computedYesterdayUnused
+      : profile.yesterdayUnusedKcal;
+  const rolloverBonus = profile.rolloverUnusedKcal ? Math.max(0, unused) : 0;
+  const workoutBonus = profile.addBurnedKcal ? Math.max(0, todayBurnedKcal) : 0;
 
   return {
     total: profile.baseKcalGoal + rolloverBonus + workoutBonus,
@@ -129,8 +228,21 @@ export function getEffectiveKcalGoal(
   };
 }
 
-export function getTodayTotals(state: KaloState) {
-  const meals = state.meals.reduce(
+export function getDayTotals(
+  state: KaloState,
+  selectedDate?: string,
+  todayKey?: string
+) {
+  const dayMeals =
+    selectedDate && todayKey
+      ? filterMealsForDate(state.meals, selectedDate, todayKey)
+      : state.meals;
+  const dayDrinks =
+    selectedDate && todayKey
+      ? filterDrinksForDate(state.drinks, selectedDate, todayKey)
+      : state.drinks;
+
+  const meals = dayMeals.reduce(
     (acc, meal) => ({
       kcal: acc.kcal + meal.kcal,
       carbs: acc.carbs + meal.carbs,
@@ -140,7 +252,7 @@ export function getTodayTotals(state: KaloState) {
     { kcal: 0, carbs: 0, fat: 0, protein: 0 }
   );
 
-  const drinks = state.drinks.reduce(
+  const drinks = dayDrinks.reduce(
     (acc, d) => ({
       hydrationMl: acc.hydrationMl + Math.round(d.volumeMl * d.hydrationEfficiency),
       intakeMl: acc.intakeMl + d.volumeMl,
@@ -167,6 +279,8 @@ export function getTodayTotals(state: KaloState) {
   const weightDelta = Number((latestWeight - firstWeight).toFixed(1));
 
   return {
+    dayMeals,
+    dayDrinks,
     meals: {
       kcal: Math.round(meals.kcal),
       carbs: Math.round(meals.carbs),
@@ -182,7 +296,6 @@ export function getTodayTotals(state: KaloState) {
 }
 
 export function createInitialState(): KaloState {
-  // Deterministic initial timestamp for SSR/prerender; updated live on client
   const defaultFastStart = "2026-12-06T19:00:00.000Z";
 
   return {
@@ -257,7 +370,7 @@ export function createInitialState(): KaloState {
         explanation:
           "Peito de frango grelhado (150 g) sobre alface romana, parmesão ralado, croutons e molho César leve.",
         ingredients: [
-          { id: "i-7", name: "Peito de frango grelhado", grams: 150, kcal: 248, carbs: 0, fat: 5, protein: 46 },
+          { id: "i-7", name: "Peito de frango grelhado", grams: 150, kcal: 248, carbs: 0, fat: 5, protein: 32 },
           { id: "i-8", name: "Alface romana e parmesão", grams: 120, kcal: 92, carbs: 5, fat: 6, protein: 6 },
           { id: "i-9", name: "Molho César e croutons", grams: 45, kcal: 110, carbs: 11, fat: 13, protein: 2 },
         ],

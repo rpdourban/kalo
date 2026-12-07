@@ -1,19 +1,26 @@
 "use client";
 
 import {
+  Barcode,
   Camera,
   Check,
   ChevronRight,
   ImageIcon,
   Loader2,
   Mic,
+  Search,
   Send,
   Sparkles,
-  Trash2,
   X,
 } from "lucide-react";
 import { useRef, useState } from "react";
-import type { AiAnalysisResult, MealIngredient } from "@/types/kalo";
+import { ensureIngredientDensity, sumIngredients } from "@/lib/nutrition";
+import type {
+  AiAnalysisResult,
+  FoodSearchProduct,
+  MealIngredient,
+} from "@/types/kalo";
+import { IngredientEditorList } from "./IngredientEditorList";
 
 interface AiLoggerSheetProps {
   geminiApiKey?: string;
@@ -41,7 +48,9 @@ interface SpeechRecognitionLike {
   onend: (() => void) | null;
 }
 
-function compressImageFile(file: File): Promise<{ dataUrl: string; base64: string; mimeType: string }> {
+function compressImageFile(
+  file: File
+): Promise<{ dataUrl: string; base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -95,8 +104,15 @@ export function AiLoggerSheet({
   const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AiAnalysisResult | null>(null);
-  const [showIngredients, setShowIngredients] = useState(false);
+  const [showIngredients, setShowIngredients] = useState(true);
   const [refinementText, setRefinementText] = useState("");
+
+  // Packaged food / barcode search state (Open Food Facts)
+  const [showProductSearch, setShowProductSearch] = useState(false);
+  const [productQuery, setProductQuery] = useState("");
+  const [productLoading, setProductLoading] = useState(false);
+  const [productResults, setProductResults] = useState<FoodSearchProduct[]>([]);
+  const [productSearched, setProductSearched] = useState(false);
 
   async function runAnalysis(payload: {
     text?: string;
@@ -108,6 +124,7 @@ export function AiLoggerSheet({
   }) {
     setLoading(true);
     setError(null);
+    setShowProductSearch(false);
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -124,7 +141,14 @@ export function AiLoggerSheet({
       if (!res.ok) {
         throw new Error(data?.error || "Erro ao analisar");
       }
-      setResult(data as AiAnalysisResult);
+      const normalized: AiAnalysisResult = {
+        ...(data as AiAnalysisResult),
+        ingredients: (data.ingredients || []).map((ing: MealIngredient) =>
+          ensureIngredientDensity(ing)
+        ),
+      };
+      setResult(normalized);
+      setShowIngredients(true);
     } catch (err) {
       setError(
         err instanceof Error
@@ -178,7 +202,6 @@ export function AiLoggerSheet({
       win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!SpeechRecognitionCtor) {
-      // Fallback demo voice transcription when browser lacks Web Speech API
       const demoTranscript =
         "Dois ovos estrelados, uma torrada com manteiga e um flat white";
       setSource("voice");
@@ -212,6 +235,63 @@ export function AiLoggerSheet({
     recognition.start();
   }
 
+  async function handleProductSearch(e: React.FormEvent) {
+    e.preventDefault();
+    const q = productQuery.trim();
+    if (q.length < 2) return;
+    setProductLoading(true);
+    setProductSearched(true);
+    try {
+      const res = await fetch(`/api/food-search?q=${encodeURIComponent(q)}`);
+      const data = await res.json();
+      setProductResults(Array.isArray(data.products) ? data.products : []);
+    } catch {
+      setProductResults([]);
+    } finally {
+      setProductLoading(false);
+    }
+  }
+
+  function handleSelectProduct(product: FoodSearchProduct) {
+    const grams = product.servingGrams || 100;
+    const factor = grams / 100;
+    const ing: MealIngredient = {
+      id: `off-${product.id}`,
+      name: product.brand ? `${product.name} (${product.brand})` : product.name,
+      grams,
+      kcal: Math.round(product.kcalPer100g * factor),
+      carbs: Math.round(product.carbsPer100g * factor),
+      fat: Math.round(product.fatPer100g * factor),
+      protein: Math.round(product.proteinPer100g * factor),
+      per100g: {
+        kcal: product.kcalPer100g,
+        carbs: product.carbsPer100g,
+        fat: product.fatPer100g,
+        protein: product.proteinPer100g,
+      },
+    };
+
+    const nextResult: AiAnalysisResult = {
+      title: product.name,
+      explanation: `Valores nutricionais oficiais (Open Food Facts · ${product.brand}). Ajusta as gramas exatas abaixo antes de confirmar.`,
+      totalGrams: grams,
+      kcal: ing.kcal,
+      carbs: ing.carbs,
+      fat: ing.fat,
+      protein: ing.protein,
+      accentColor: "#2ba4f4",
+      confidence: "alta",
+      source: "openfoodfacts",
+      ingredients: [ing],
+    };
+
+    setSource("text");
+    setSubmittedPrompt(product.name);
+    setResult(nextResult);
+    setShowProductSearch(false);
+    setShowIngredients(true);
+  }
+
   async function handleTextSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (result) {
@@ -230,25 +310,13 @@ export function AiLoggerSheet({
     await runAnalysis({ text });
   }
 
-  function handleRemoveIngredient(id: string) {
+  function handleIngredientsUpdate(nextIngredients: MealIngredient[]) {
     if (!result) return;
-    const nextIngredients: MealIngredient[] = result.ingredients.filter(
-      (i) => i.id !== id
-    );
-    const totals = nextIngredients.reduce(
-      (acc, item) => ({
-        grams: acc.grams + item.grams,
-        kcal: acc.kcal + item.kcal,
-        carbs: acc.carbs + item.carbs,
-        fat: acc.fat + item.fat,
-        protein: acc.protein + item.protein,
-      }),
-      { grams: 0, kcal: 0, carbs: 0, fat: 0, protein: 0 }
-    );
+    const totals = sumIngredients(nextIngredients);
     setResult({
       ...result,
       ingredients: nextIngredients,
-      totalGrams: totals.grams,
+      totalGrams: totals.totalGrams,
       kcal: totals.kcal,
       carbs: totals.carbs,
       fat: totals.fat,
@@ -299,8 +367,8 @@ export function AiLoggerSheet({
           style={{ display: "none" }}
         />
 
-        {/* Top quick capture options */}
-        <div className="capture-actions">
+        {/* Top quick capture options (4-column grid) */}
+        <div className="capture-actions-4">
           <button
             id="btn-take-photo"
             type="button"
@@ -308,19 +376,8 @@ export function AiLoggerSheet({
             onClick={() => fileInputRef.current?.click()}
             disabled={loading}
           >
-            <Camera size={18} />
-            <span>Tirar foto</span>
-          </button>
-
-          <button
-            id="btn-sample-photo"
-            type="button"
-            className="capture-btn"
-            onClick={handleSamplePhoto}
-            disabled={loading}
-          >
-            <ImageIcon size={18} />
-            <span>Foto exemplo</span>
+            <Camera size={17} />
+            <span>Foto</span>
           </button>
 
           <button
@@ -330,10 +387,86 @@ export function AiLoggerSheet({
             onClick={handleVoiceToggle}
             disabled={loading}
           >
-            <Mic size={18} />
-            <span>{isRecording ? "A ouvir..." : "Dizer voz"}</span>
+            <Mic size={17} />
+            <span>{isRecording ? "A ouvir" : "Voz"}</span>
+          </button>
+
+          <button
+            id="btn-barcode-search"
+            type="button"
+            className={`capture-btn ${showProductSearch ? "active-blue" : ""}`}
+            onClick={() => setShowProductSearch((v) => !v)}
+            disabled={loading}
+          >
+            <Barcode size={17} />
+            <span>Embalado</span>
+          </button>
+
+          <button
+            id="btn-sample-photo"
+            type="button"
+            className="capture-btn"
+            onClick={handleSamplePhoto}
+            disabled={loading}
+          >
+            <ImageIcon size={17} />
+            <span>Exemplo</span>
           </button>
         </div>
+
+        {/* Packaged food / barcode lookup (Open Food Facts) */}
+        {showProductSearch && (
+          <div className="product-search-box">
+            <form onSubmit={handleProductSearch} className="product-search-form">
+              <input
+                className="field-input"
+                style={{ height: 38, flex: 1, fontSize: "0.82rem" }}
+                placeholder="Nome ou código de barras (ex.: Iogurte Mimosa)"
+                value={productQuery}
+                onChange={(e) => setProductQuery(e.target.value)}
+                autoFocus
+              />
+              <button
+                type="submit"
+                className="product-search-submit"
+                disabled={productLoading}
+              >
+                {productLoading ? (
+                  <Loader2 size={15} className="spin" />
+                ) : (
+                  <Search size={15} />
+                )}
+              </button>
+            </form>
+
+            {productResults.length > 0 && (
+              <div className="product-results-list">
+                {productResults.map((prod) => (
+                  <button
+                    key={prod.id}
+                    type="button"
+                    className="product-result-item"
+                    onClick={() => handleSelectProduct(prod)}
+                  >
+                    <div style={{ minWidth: 0, textAlign: "left" }}>
+                      <div className="product-result-name">{prod.name}</div>
+                      <div className="product-result-brand">{prod.brand}</div>
+                    </div>
+                    <div className="product-result-kcal mono">
+                      {prod.kcalPer100g} kcal/100g
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {productSearched && !productLoading && productResults.length === 0 && (
+              <p style={{ fontSize: "0.75rem", color: "#989da6", marginTop: 8 }}>
+                Nenhum produto encontrado. Tenta outro termo ou código de barras.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Voice waveform indicator */}
         {isRecording && (
@@ -356,7 +489,7 @@ export function AiLoggerSheet({
         )}
 
         {/* Quick examples before first analysis */}
-        {!result && !loading && (
+        {!result && !loading && !showProductSearch && (
           <div className="quick-examples">
             {[
               "Dois ovos estrelados, uma torrada com manteiga e um flat white",
@@ -417,7 +550,7 @@ export function AiLoggerSheet({
           </p>
         )}
 
-        {/* AI Result */}
+        {/* AI / Product Result with direct inline gram editing */}
         {result && !loading && (
           <div>
             <p className="ai-response-block">{result.explanation}</p>
@@ -435,6 +568,7 @@ export function AiLoggerSheet({
               <span>
                 <strong>{result.protein}g</strong> proteína
               </span>
+              <span style={{ color: "#7f8590" }}>({result.totalGrams} g)</span>
             </div>
 
             <button
@@ -442,7 +576,9 @@ export function AiLoggerSheet({
               className="ingredients-pill"
               onClick={() => setShowIngredients((s) => !s)}
             >
-              <span>{result.ingredients.length} ingredientes</span>
+              <span>
+                {result.ingredients.length} ingredientes · editar gramas
+              </span>
               <ChevronRight
                 size={14}
                 style={{
@@ -453,24 +589,10 @@ export function AiLoggerSheet({
             </button>
 
             {showIngredients && (
-              <div className="ingredients-list">
-                {result.ingredients.map((ing) => (
-                  <div key={ing.id} className="ingredient-row">
-                    <span className="ingredient-name">{ing.name}</span>
-                    <span className="ingredient-grams mono">
-                      {ing.grams} g · {ing.kcal} kcal
-                    </span>
-                    <button
-                      type="button"
-                      className="ingredient-remove"
-                      onClick={() => handleRemoveIngredient(ing.id)}
-                      title="Remover ingrediente"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <IngredientEditorList
+                ingredients={result.ingredients}
+                onChange={handleIngredientsUpdate}
+              />
             )}
 
             <div className="quick-examples">
@@ -505,9 +627,7 @@ export function AiLoggerSheet({
                   : setPromptText(e.target.value)
               }
               placeholder={
-                result
-                  ? "Alterar alguma coisa?"
-                  : "Escreve o que comeste..."
+                result ? "Alterar alguma coisa?" : "Escreve o que comeste..."
               }
               disabled={loading}
             />

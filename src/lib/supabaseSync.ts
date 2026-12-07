@@ -1,9 +1,8 @@
+import { getLocalDateKey, shiftDateKey } from "./nutrition";
 import { getSupabaseClient } from "./supabase";
 import type { DrinkLog, KaloState, MealEntry, UserProfile } from "@/types/kalo";
 
-function todayDateStr() {
-  return new Date().toISOString().slice(0, 10);
-}
+const PT_DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 export async function fetchUserCloudData(
   userId: string,
@@ -13,7 +12,8 @@ export async function fetchUserCloudData(
   const supabase = getSupabaseClient();
   if (!supabase) return fallbackState;
 
-  const today = todayDateStr();
+  const today = getLocalDateKey();
+  const weekStart = shiftDateKey(today, -6);
 
   const [profileRes, mealsRes, drinksRes, weightsRes, activityRes] =
     await Promise.all([
@@ -22,13 +22,13 @@ export async function fetchUserCloudData(
         .from("meals")
         .select("*, meal_items(*)")
         .eq("user_id", userId)
-        .eq("logged_date", today)
+        .gte("logged_date", weekStart)
         .order("logged_at", { ascending: true }),
       supabase
         .from("drink_logs")
         .select("*")
         .eq("user_id", userId)
-        .eq("logged_date", today)
+        .gte("logged_date", weekStart)
         .order("logged_at", { ascending: true }),
       supabase
         .from("weight_logs")
@@ -40,8 +40,8 @@ export async function fetchUserCloudData(
         .from("activity_logs")
         .select("*")
         .eq("user_id", userId)
-        .eq("logged_date", today)
-        .maybeSingle(),
+        .gte("logged_date", weekStart)
+        .order("logged_date", { ascending: true }),
     ]);
 
   const p = profileRes.data;
@@ -72,7 +72,7 @@ export async function fetchUserCloudData(
     rolloverUnusedKcal:
       p?.rollover_unused_kcal ?? fallbackState.profile.rolloverUnusedKcal,
     addBurnedKcal: p?.add_burned_kcal ?? fallbackState.profile.addBurnedKcal,
-    streakDays: p?.streak_days ?? fallbackState.profile.streakDays,
+    streakDays: p?.streak_days ?? 1,
   };
 
   const cloudMeals: MealEntry[] = (mealsRes.data || []).map((row) => {
@@ -82,6 +82,7 @@ export async function fetchUserCloudData(
     ).padStart(2, "0")}`;
     return {
       id: row.id,
+      loggedDate: row.logged_date || today,
       title: row.title,
       kcal: Number(row.kcal) || 0,
       carbs: Number(row.carbs_g) || 0,
@@ -123,6 +124,7 @@ export async function fetchUserCloudData(
     ).padStart(2, "0")}`;
     return {
       id: row.id,
+      loggedDate: row.logged_date || today,
       name: row.name,
       volumeMl: Number(row.volume_ml) || 0,
       hydrationEfficiency: Number(row.hydration_efficiency) || 1,
@@ -139,16 +141,63 @@ export async function fetchUserCloudData(
           label: idx === arr.length - 1 ? "Hoje" : w.logged_date.slice(5),
           kg: Number(w.weight_kg),
         }))
-      : fallbackState.weights;
+      : [
+          {
+            date: today,
+            label: "Hoje",
+            kg: nextProfile.currentWeightKg,
+          },
+        ];
 
-  const nextActivityWeek = [...fallbackState.activityWeek];
-  if (activityRes.data) {
-    nextActivityWeek[nextActivityWeek.length - 1] = {
-      dayLabel: "Hoje",
-      steps: Number(activityRes.data.steps) || 0,
-      burnedKcal: Number(activityRes.data.burned_kcal) || 0,
-      workoutName: activityRes.data.workout_name || undefined,
+  const activityByDate = new Map<
+    string,
+    { steps: number; burnedKcal: number; workoutName?: string }
+  >();
+  for (const row of activityRes.data || []) {
+    activityByDate.set(row.logged_date, {
+      steps: Number(row.steps) || 0,
+      burnedKcal: Number(row.burned_kcal) || 0,
+      workoutName: row.workout_name || undefined,
+    });
+  }
+
+  const nextActivityWeek = Array.from({ length: 7 }).map((_, idx) => {
+    const dk = shiftDateKey(today, idx - 6);
+    const [y, m, d] = dk.split("-").map(Number);
+    const dow = new Date(y, m - 1, d).getDay();
+    const rec = activityByDate.get(dk);
+    return {
+      date: dk,
+      dayLabel: dk === today ? "Hoje" : PT_DAYS[dow],
+      steps: rec?.steps ?? 0,
+      burnedKcal: rec?.burnedKcal ?? 0,
+      workoutName: rec?.workoutName,
     };
+  });
+
+  const weeklyCalories = Array.from({ length: 7 }).map((_, idx) => {
+    const dk = shiftDateKey(today, idx - 6);
+    const [y, m, d] = dk.split("-").map(Number);
+    const dow = new Date(y, m - 1, d).getDay();
+    const kcal = cloudMeals
+      .filter((meal) => meal.loggedDate === dk)
+      .reduce((sum, meal) => sum + meal.kcal, 0);
+    return {
+      day: dk === today ? "Hoje" : PT_DAYS[dow],
+      kcal,
+      goal: nextProfile.baseKcalGoal,
+    };
+  });
+
+  // Calculate real unused kcal from yesterday if user logged meals yesterday
+  const yesterdayKey = shiftDateKey(today, -1);
+  const yesterdayMeals = cloudMeals.filter((m) => m.loggedDate === yesterdayKey);
+  if (yesterdayMeals.length > 0) {
+    const yesterdayKcal = yesterdayMeals.reduce((s, m) => s + m.kcal, 0);
+    nextProfile.yesterdayUnusedKcal = Math.max(
+      0,
+      Math.min(500, nextProfile.baseKcalGoal - yesterdayKcal)
+    );
   }
 
   return {
@@ -158,6 +207,7 @@ export async function fetchUserCloudData(
     drinks: cloudDrinks,
     weights: cloudWeights,
     activityWeek: nextActivityWeek,
+    weeklyCalories,
   };
 }
 
@@ -202,7 +252,7 @@ export async function syncMealInsertToCloud(
     .from("meals")
     .insert({
       user_id: userId,
-      logged_date: todayDateStr(),
+      logged_date: meal.loggedDate || getLocalDateKey(),
       title: meal.title,
       accent_color: meal.accentColor,
       kcal: meal.kcal,
@@ -238,6 +288,38 @@ export async function syncMealInsertToCloud(
   return data.id as string;
 }
 
+export async function syncMealUpdateToCloud(meal: MealEntry): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+  if (!meal.id.includes("-") || meal.id.startsWith("m-")) return;
+
+  await supabase
+    .from("meals")
+    .update({
+      title: meal.title,
+      kcal: meal.kcal,
+      carbs_g: meal.carbs,
+      fat_g: meal.fat,
+      protein_g: meal.protein,
+    })
+    .eq("id", meal.id);
+
+  await supabase.from("meal_items").delete().eq("meal_id", meal.id);
+  if (meal.ingredients.length > 0) {
+    await supabase.from("meal_items").insert(
+      meal.ingredients.map((i) => ({
+        meal_id: meal.id,
+        name: i.name,
+        grams: i.grams,
+        kcal: i.kcal,
+        carbs_g: i.carbs,
+        fat_g: i.fat,
+        protein_g: i.protein,
+      }))
+    );
+  }
+}
+
 export async function syncMealDeleteToCloud(mealId: string): Promise<void> {
   const supabase = getSupabaseClient();
   if (!supabase) return;
@@ -256,7 +338,7 @@ export async function syncDrinkInsertToCloud(
     .from("drink_logs")
     .insert({
       user_id: userId,
-      logged_date: todayDateStr(),
+      logged_date: drink.loggedDate || getLocalDateKey(),
       name: drink.name,
       volume_ml: drink.volumeMl,
       hydration_efficiency: drink.hydrationEfficiency,
@@ -278,7 +360,8 @@ export async function syncDrinkDeleteToCloud(drinkId: string): Promise<void> {
 
 export async function syncWeightToCloud(
   userId: string,
-  kg: number
+  kg: number,
+  dateKey?: string
 ): Promise<void> {
   const supabase = getSupabaseClient();
   if (!supabase) return;
@@ -286,7 +369,7 @@ export async function syncWeightToCloud(
   await supabase.from("weight_logs").upsert(
     {
       user_id: userId,
-      logged_date: todayDateStr(),
+      logged_date: dateKey || getLocalDateKey(),
       weight_kg: kg,
     },
     { onConflict: "user_id,logged_date" }
@@ -297,7 +380,8 @@ export async function syncActivityToCloud(
   userId: string,
   steps: number,
   burnedKcal: number,
-  workoutName?: string
+  workoutName?: string,
+  dateKey?: string
 ): Promise<void> {
   const supabase = getSupabaseClient();
   if (!supabase) return;
@@ -305,7 +389,7 @@ export async function syncActivityToCloud(
   await supabase.from("activity_logs").upsert(
     {
       user_id: userId,
-      logged_date: todayDateStr(),
+      logged_date: dateKey || getLocalDateKey(),
       steps,
       burned_kcal: burnedKcal,
       workout_name: workoutName || null,

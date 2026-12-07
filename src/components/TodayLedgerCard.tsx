@@ -1,13 +1,39 @@
 "use client";
 
-import { Flame, Sparkles, SlidersHorizontal, Trash2, X } from "lucide-react";
+import {
+  BookmarkPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useState } from "react";
-import type { ActiveDeckTab, DrinkLog, MealEntry, UserProfile } from "@/types/kalo";
+import {
+  ensureIngredientDensity,
+  formatDateHeading,
+  sumIngredients,
+} from "@/lib/nutrition";
+import type {
+  ActiveDeckTab,
+  DrinkLog,
+  MealEntry,
+  MealIngredient,
+  UserProfile,
+} from "@/types/kalo";
+import { IngredientEditorList } from "./IngredientEditorList";
 import { KaloLogo } from "./KaloLogo";
 
 interface TodayLedgerCardProps {
   profile: UserProfile;
   activeTab: ActiveDeckTab;
+  selectedDate: string;
+  todayKey: string;
+  onShiftDate: (delta: number) => void;
+  onJumpToday: () => void;
   meals: MealEntry[];
   drinks: DrinkLog[];
   mealTotals: { kcal: number; carbs: number; fat: number; protein: number };
@@ -24,6 +50,8 @@ interface TodayLedgerCardProps {
     workoutBonus: number;
   };
   onOpenRules: () => void;
+  onUpdateMeal: (meal: MealEntry) => void;
+  onSaveToPantry: (meal: MealEntry) => void;
   onDeleteMeal: (id: string) => void;
   onDeleteDrink: (id: string) => void;
 }
@@ -31,29 +59,85 @@ interface TodayLedgerCardProps {
 export function TodayLedgerCard({
   profile,
   activeTab,
+  selectedDate,
+  todayKey,
+  onShiftDate,
+  onJumpToday,
   meals,
   drinks,
   mealTotals,
   drinkTotals,
   effectiveGoal,
   onOpenRules,
+  onUpdateMeal,
+  onSaveToPantry,
   onDeleteMeal,
   onDeleteDrink,
 }: TodayLedgerCardProps) {
-  const [selectedMeal, setSelectedMeal] = useState<MealEntry | null>(null);
+  const [editingMeal, setEditingMeal] = useState<MealEntry | null>(null);
 
   const isWaterMode = activeTab === "water";
   const isFastingMode = activeTab === "fasting";
+  const isToday = selectedDate === todayKey;
+  const headingLabel = formatDateHeading(selectedDate, todayKey);
+
+  const remainingKcal = effectiveGoal.total - mealTotals.kcal;
+  const remainingProtein = Math.max(0, profile.proteinGoal - mealTotals.protein);
+
+  const kcalPct = Math.min(100, Math.round((mealTotals.kcal / Math.max(1, effectiveGoal.total)) * 100));
+  const carbsPct = Math.min(100, Math.round((mealTotals.carbs / Math.max(1, profile.carbsGoal)) * 100));
+  const protPct = Math.min(100, Math.round((mealTotals.protein / Math.max(1, profile.proteinGoal)) * 100));
+  const fatPct = Math.min(100, Math.round((mealTotals.fat / Math.max(1, profile.fatGoal)) * 100));
+
+  function openMealEditor(meal: MealEntry) {
+    const normalizedIngredients =
+      meal.ingredients.length > 0
+        ? meal.ingredients.map((i) => ensureIngredientDensity(i))
+        : [
+            ensureIngredientDensity({
+              id: `ing-${meal.id}`,
+              name: meal.title,
+              grams: 200,
+              kcal: meal.kcal,
+              carbs: meal.carbs,
+              fat: meal.fat,
+              protein: meal.protein,
+            }),
+          ];
+    setEditingMeal({ ...meal, ingredients: normalizedIngredients });
+  }
+
+  function handleEditIngredients(nextIngredients: MealIngredient[]) {
+    if (!editingMeal) return;
+    const sums = sumIngredients(nextIngredients);
+    setEditingMeal({
+      ...editingMeal,
+      ingredients: nextIngredients,
+      kcal: sums.kcal,
+      carbs: sums.carbs,
+      fat: sums.fat,
+      protein: sums.protein,
+    });
+  }
 
   return (
     <>
       <div className="kalo-topbar">
         <div className="brand-lockup">
-          <KaloLogo size={24} />
+          <KaloLogo size={26} />
           <span className="brand-name">Kalo</span>
         </div>
 
         <div className="topbar-actions">
+          {!isToday && (
+            <button
+              type="button"
+              className="icon-chip-light"
+              onClick={onJumpToday}
+            >
+              <span>Hoje</span>
+            </button>
+          )}
           <button
             id="btn-open-rules"
             type="button"
@@ -67,12 +151,29 @@ export function TodayLedgerCard({
         </div>
       </div>
 
-      <section className="paper-card" aria-label="Resumo de hoje">
+      <section className="paper-card" aria-label="Resumo do dia">
         <header className="ledger-header">
           <div className="ledger-title-group">
-            <h1 className="ledger-title">Hoje</h1>
+            <button
+              type="button"
+              className="date-nav-btn"
+              onClick={() => onShiftDate(-1)}
+              aria-label="Dia anterior"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <h1 className="ledger-title">{headingLabel}</h1>
             {isWaterMode && <span className="ledger-mode-tag water">Água</span>}
             {isFastingMode && <span className="ledger-mode-tag fasting">Jejum</span>}
+            <button
+              type="button"
+              className="date-nav-btn"
+              onClick={() => onShiftDate(1)}
+              disabled={isToday}
+              aria-label="Dia seguinte"
+            >
+              <ChevronRight size={16} />
+            </button>
           </div>
 
           <div className="streak-pill mono" title="Dias consecutivos">
@@ -89,10 +190,25 @@ export function TodayLedgerCard({
                 {drinkTotals.hydrationMl}
                 <span className="metric-denom">/{profile.waterGoalMl}</span>
               </span>
+              <div className="metric-bar">
+                <div
+                  className="metric-bar-fill blue"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round(
+                        (drinkTotals.hydrationMl / Math.max(1, profile.waterGoalMl)) *
+                          100
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
             </div>
             <div className="metric-tile">
               <span className="metric-label">Ingestão</span>
               <span className="metric-value mono">{drinkTotals.intakeMl}</span>
+              <span className="metric-denom mono">ml total</span>
             </div>
             <div className="metric-tile">
               <span className="metric-label">Cafeína</span>
@@ -100,68 +216,117 @@ export function TodayLedgerCard({
                 {drinkTotals.caffeineMg}
                 <span className="metric-denom">/{profile.caffeineLimitMg}</span>
               </span>
+              <div className="metric-bar">
+                <div
+                  className="metric-bar-fill amber"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round(
+                        (drinkTotals.caffeineMg / Math.max(1, profile.caffeineLimitMg)) *
+                          100
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
             </div>
             <div className="metric-tile">
               <span className="metric-label">Bebidas</span>
               <span className="metric-value mono">{drinkTotals.count}</span>
+              <span className="metric-denom">registadas</span>
             </div>
           </div>
         ) : (
-          <div className="metric-grid">
-            <div className="metric-tile">
-              <span className="metric-label">Kcal</span>
-              <span className="metric-value mono">
-                {mealTotals.kcal}
-                <span className="metric-denom">/{effectiveGoal.total}</span>
-              </span>
+          <>
+            <div className="metric-grid">
+              <div className="metric-tile">
+                <span className="metric-label">Kcal</span>
+                <span className="metric-value mono">
+                  {mealTotals.kcal}
+                  <span className="metric-denom">/{effectiveGoal.total}</span>
+                </span>
+                <div className="metric-bar">
+                  <div
+                    className={`metric-bar-fill ${
+                      remainingKcal < 0 ? "over" : "dark"
+                    }`}
+                    style={{ width: `${kcalPct}%` }}
+                  />
+                </div>
+              </div>
+              <div className="metric-tile">
+                <span className="metric-label">Hidratos</span>
+                <span className="metric-value mono">
+                  {mealTotals.carbs}
+                  <span className="metric-denom">/{profile.carbsGoal}</span>
+                </span>
+                <div className="metric-bar">
+                  <div
+                    className="metric-bar-fill amber"
+                    style={{ width: `${carbsPct}%` }}
+                  />
+                </div>
+              </div>
+              <div className="metric-tile">
+                <span className="metric-label">
+                  Proteína <span className="metric-dot" />
+                </span>
+                <span className="metric-value mono">
+                  {mealTotals.protein}
+                  <span className="metric-denom">/{profile.proteinGoal}</span>
+                </span>
+                <div className="metric-bar">
+                  <div
+                    className="metric-bar-fill green"
+                    style={{ width: `${protPct}%` }}
+                  />
+                </div>
+              </div>
+              <div className="metric-tile">
+                <span className="metric-label">Gorduras</span>
+                <span className="metric-value mono">
+                  {mealTotals.fat}
+                  <span className="metric-denom">/{profile.fatGoal}</span>
+                </span>
+                <div className="metric-bar">
+                  <div
+                    className="metric-bar-fill blue"
+                    style={{ width: `${fatPct}%` }}
+                  />
+                </div>
+              </div>
             </div>
-            <div className="metric-tile">
-              <span className="metric-label">Hidratos</span>
-              <span className="metric-value mono">
-                {mealTotals.carbs}
-                <span className="metric-denom">/{profile.carbsGoal}</span>
-              </span>
-            </div>
-            <div className="metric-tile">
-              <span className="metric-label">
-                Proteína <span className="metric-dot" />
-              </span>
-              <span className="metric-value mono">
-                {mealTotals.protein}
-                <span className="metric-denom">/{profile.proteinGoal}</span>
-              </span>
-            </div>
-            <div className="metric-tile">
-              <span className="metric-label">Gorduras</span>
-              <span className="metric-value mono">
-                {mealTotals.fat}
-                <span className="metric-denom">/{profile.fatGoal}</span>
-              </span>
-            </div>
-          </div>
-        )}
 
-        {!isWaterMode &&
-          (effectiveGoal.rolloverBonus > 0 || effectiveGoal.workoutBonus > 0) && (
-            <div className="goal-bonus-strip">
-              {effectiveGoal.rolloverBonus > 0 && (
-                <span className="goal-bonus-chip rollover mono">
-                  +{effectiveGoal.rolloverBonus} kcal de ontem
-                </span>
-              )}
-              {effectiveGoal.workoutBonus > 0 && (
-                <span className="goal-bonus-chip workout mono">
-                  +{effectiveGoal.workoutBonus} kcal de treino
-                </span>
-              )}
+            <div className="remaining-strip">
+              <span
+                className={`remaining-text mono ${remainingKcal < 0 ? "over" : ""}`}
+              >
+                {remainingKcal >= 0
+                  ? `Restam ${remainingKcal} kcal · ${remainingProtein}g proteína`
+                  : `Acima da meta em ${Math.abs(remainingKcal)} kcal`}
+              </span>
+              <div className="goal-bonus-strip" style={{ marginBottom: 0 }}>
+                {effectiveGoal.rolloverBonus > 0 && (
+                  <span className="goal-bonus-chip rollover mono">
+                    +{effectiveGoal.rolloverBonus} ontem
+                  </span>
+                )}
+                {effectiveGoal.workoutBonus > 0 && (
+                  <span className="goal-bonus-chip workout mono">
+                    +{effectiveGoal.workoutBonus} treino
+                  </span>
+                )}
+              </div>
             </div>
-          )}
+          </>
+        )}
 
         <div className="ledger-list">
           {isWaterMode ? (
             drinks.length === 0 ? (
               <div className="ledger-empty">
-                Ainda sem bebidas hoje. Toca num dos cartões abaixo para registar.
+                Sem bebidas neste dia. Toca num dos cartões abaixo para registar.
               </div>
             ) : (
               drinks.map((drink) => (
@@ -202,8 +367,8 @@ export function TodayLedgerCard({
             )
           ) : meals.length === 0 ? (
             <div className="ledger-empty">
-              Ainda não registaste refeições hoje. Toca no botão ✨ para tirar uma
-              foto ou descrever o que comeste.
+              Ainda não registaste refeições neste dia. Toca no botão ✨ para
+              tirar uma foto, falar ou procurar um produto embalado.
             </div>
           ) : (
             meals.map((meal) => (
@@ -211,7 +376,7 @@ export function TodayLedgerCard({
                 key={meal.id}
                 type="button"
                 className="ledger-row"
-                onClick={() => setSelectedMeal(meal)}
+                onClick={() => openMealEditor(meal)}
               >
                 <span
                   className="ledger-accent-bar"
@@ -252,106 +417,139 @@ export function TodayLedgerCard({
 
         <div className="ai-disclaimer">
           <Sparkles size={11} />
-          <span>Os valores são estimados por IA, apenas para fins informativos.</span>
+          <span>Toca numa refeição para corrigir gramas ou guardar na Despensa.</span>
         </div>
       </section>
 
-      {selectedMeal && (
+      {/* Editable Meal Detail Sheet */}
+      {editingMeal && (
         <div
           className="sheet-backdrop"
-          onClick={() => setSelectedMeal(null)}
+          onClick={() => setEditingMeal(null)}
           role="dialog"
           aria-modal="true"
-          aria-label={selectedMeal.title}
+          aria-label={`Editar ${editingMeal.title}`}
         >
           <div className="ai-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="sheet-top-bar">
-              <div className="sheet-title-badge">
+              <div className="sheet-title-badge" style={{ flex: 1, minWidth: 0 }}>
                 <span
                   style={{
                     width: 10,
                     height: 10,
                     borderRadius: "50%",
-                    background: selectedMeal.accentColor,
+                    background: editingMeal.accentColor,
+                    flexShrink: 0,
                   }}
                 />
-                <span>{selectedMeal.title}</span>
+                <input
+                  className="inline-title-input"
+                  value={editingMeal.title}
+                  onChange={(e) =>
+                    setEditingMeal({ ...editingMeal, title: e.target.value })
+                  }
+                  aria-label="Nome da refeição"
+                />
               </div>
               <button
                 type="button"
                 className="sheet-close-btn"
-                onClick={() => setSelectedMeal(null)}
+                onClick={() => setEditingMeal(null)}
+                aria-label="Fechar"
               >
                 <X size={16} />
               </button>
             </div>
 
-            {selectedMeal.photoDataUrl && (
+            {editingMeal.photoDataUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={selectedMeal.photoDataUrl}
-                alt={selectedMeal.title}
+                src={editingMeal.photoDataUrl}
+                alt={editingMeal.title}
                 className="sheet-photo-preview"
               />
             )}
 
-            {selectedMeal.explanation && (
-              <p className="ai-response-block">{selectedMeal.explanation}</p>
-            )}
-
             <div className="ai-macros-summary mono">
               <span>
-                <strong>{selectedMeal.kcal}</strong> kcal
+                <strong>{editingMeal.kcal}</strong> kcal
               </span>
               <span>
-                <strong>{selectedMeal.carbs}g</strong> hidratos
+                <strong>{editingMeal.carbs}g</strong> hidratos
               </span>
               <span>
-                <strong>{selectedMeal.fat}g</strong> gordura
+                <strong>{editingMeal.fat}g</strong> gordura
               </span>
               <span>
-                <strong>{selectedMeal.protein}g</strong> proteína
+                <strong>{editingMeal.protein}g</strong> proteína
               </span>
             </div>
 
-            {selectedMeal.ingredients.length > 0 && (
-              <div className="ingredients-list">
-                {selectedMeal.ingredients.map((ing) => (
-                  <div key={ing.id} className="ingredient-row">
-                    <span className="ingredient-name">{ing.name}</span>
-                    <span className="ingredient-grams mono">
-                      {ing.grams} g · {ing.kcal} kcal
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+            <IngredientEditorList
+              ingredients={editingMeal.ingredients}
+              onChange={handleEditIngredients}
+            />
 
-            <button
-              type="button"
-              onClick={() => {
-                onDeleteMeal(selectedMeal.id);
-                setSelectedMeal(null);
-              }}
-              style={{
-                width: "100%",
-                height: 44,
-                borderRadius: 14,
-                background: "rgba(239, 91, 91, 0.16)",
-                color: "#ff9b9b",
-                border: "1px solid rgba(239, 91, 91, 0.3)",
-                fontWeight: 700,
-                fontSize: "0.84rem",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 7,
-              }}
-            >
-              <Trash2 size={15} />
-              <span>Remover refeição de hoje</span>
-            </button>
+            <div className="meal-edit-actions">
+              <button
+                type="button"
+                className="primary-cta-btn"
+                style={{
+                  marginTop: 0,
+                  height: 44,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
+                }}
+                onClick={() => {
+                  onUpdateMeal(editingMeal);
+                  setEditingMeal(null);
+                }}
+              >
+                <Check size={16} strokeWidth={2.5} />
+                <span>Guardar alterações</span>
+              </button>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <button
+                  type="button"
+                  className="deck-pill"
+                  style={{ justifyContent: "center", height: 40 }}
+                  onClick={() => {
+                    onSaveToPantry(editingMeal);
+                  }}
+                >
+                  <BookmarkPlus size={14} />
+                  <span>Guardar Despensa</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteMeal(editingMeal.id);
+                    setEditingMeal(null);
+                  }}
+                  style={{
+                    height: 40,
+                    borderRadius: 999,
+                    background: "rgba(239, 91, 91, 0.14)",
+                    color: "#ff9b9b",
+                    border: "1px solid rgba(239, 91, 91, 0.28)",
+                    fontWeight: 700,
+                    fontSize: "0.78rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                  }}
+                >
+                  <Trash2 size={14} />
+                  <span>Remover</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

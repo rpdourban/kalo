@@ -10,8 +10,10 @@ import { RulesOnboardingModal } from "@/components/RulesOnboardingModal";
 import { TodayLedgerCard } from "@/components/TodayLedgerCard";
 import {
   createInitialState,
+  getDayTotals,
   getEffectiveKcalGoal,
-  getTodayTotals,
+  getLocalDateKey,
+  shiftDateKey,
 } from "@/lib/nutrition";
 import { loadKaloState, resetKaloState, saveKaloState } from "@/lib/storage";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -22,6 +24,7 @@ import {
   syncDrinkInsertToCloud,
   syncMealDeleteToCloud,
   syncMealInsertToCloud,
+  syncMealUpdateToCloud,
   syncProfileToCloud,
   syncWeightToCloud,
 } from "@/lib/supabaseSync";
@@ -46,6 +49,8 @@ function currentTimeHHMM() {
 
 export default function HomePage() {
   const [state, setState] = useState<KaloState>(() => createInitialState());
+  const [todayKey, setTodayKey] = useState<string>("2026-12-06");
+  const [selectedDate, setSelectedDate] = useState<string>("2026-12-06");
   const hydratedRef = useRef(false);
   const [authUser, setAuthUser] = useState<{ id: string; email?: string } | null>(
     null
@@ -60,6 +65,10 @@ export default function HomePage() {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
+    const localToday = getLocalDateKey();
+    setTodayKey(localToday);
+    setSelectedDate(localToday);
+
     const stored = loadKaloState();
     setState(stored);
     hydratedRef.current = true;
@@ -80,8 +89,7 @@ export default function HomePage() {
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         if (session?.user) {
-          const u = { id: session.user.id, email: session.user.email };
-          setAuthUser(u);
+          setAuthUser({ id: session.user.id, email: session.user.email });
         } else {
           setAuthUser(null);
         }
@@ -105,11 +113,17 @@ export default function HomePage() {
     }, 2600);
   }
 
-  const totals = getTodayTotals(state);
+  const totals = getDayTotals(state, selectedDate, todayKey);
   const effectiveGoal = getEffectiveKcalGoal(
     state.profile,
-    totals.todayActivity.burnedKcal
+    selectedDate === todayKey ? totals.todayActivity.burnedKcal : 0
   );
+
+  function handleShiftDate(delta: number) {
+    const next = shiftDateKey(selectedDate, delta);
+    if (next > todayKey) return;
+    setSelectedDate(next);
+  }
 
   function handleConfirmAiMeal(
     result: AiAnalysisResult,
@@ -120,6 +134,7 @@ export default function HomePage() {
     const tempMealId = `m-${Date.now()}`;
     const newMeal: MealEntry = {
       id: tempMealId,
+      loggedDate: selectedDate,
       title: result.title,
       kcal: result.kcal,
       carbs: result.carbs,
@@ -136,6 +151,7 @@ export default function HomePage() {
     const tempDrink: DrinkLog | null = result.detectedDrink
       ? {
           id: `d-${Date.now()}`,
+          loggedDate: selectedDate,
           name: result.detectedDrink.name,
           volumeMl: result.detectedDrink.volumeMl,
           hydrationEfficiency: result.detectedDrink.hydrationEfficiency,
@@ -182,8 +198,47 @@ export default function HomePage() {
     notify(
       result.detectedDrink
         ? `+${result.kcal} kcal e ${result.detectedDrink.volumeMl} ml registados`
-        : `+${result.kcal} kcal adicionados a Hoje`
+        : `+${result.kcal} kcal adicionados`
     );
+  }
+
+  function handleUpdateMeal(updatedMeal: MealEntry) {
+    setState((prev) => ({
+      ...prev,
+      meals: prev.meals.map((m) => (m.id === updatedMeal.id ? updatedMeal : m)),
+    }));
+    if (authUser) {
+      void syncMealUpdateToCloud(updatedMeal);
+    }
+    notify(`Refeição atualizada (${updatedMeal.kcal} kcal)`);
+  }
+
+  function handleSaveToPantry(meal: MealEntry) {
+    const totalGrams = meal.ingredients.reduce((s, i) => s + i.grams, 0);
+    const newItem: PantryItem = {
+      id: `p-${Date.now()}`,
+      title: meal.title,
+      kcal: meal.kcal,
+      carbs: meal.carbs,
+      fat: meal.fat,
+      protein: meal.protein,
+      accentColor: meal.accentColor,
+      serving: totalGrams > 0 ? `${totalGrams} g` : "1 porção",
+      ingredients: meal.ingredients,
+    };
+    setState((prev) => ({
+      ...prev,
+      pantry: [newItem, ...prev.pantry],
+    }));
+    notify(`"${meal.title}" guardado na Despensa`);
+  }
+
+  function handleDeletePantryItem(id: string) {
+    setState((prev) => ({
+      ...prev,
+      pantry: prev.pantry.filter((item) => item.id !== id),
+    }));
+    notify("Removido da Despensa");
   }
 
   function handleDeleteMeal(id: string) {
@@ -200,6 +255,7 @@ export default function HomePage() {
   function handleLogDrink(preset: DrinkPreset) {
     const tempDrink: DrinkLog = {
       id: `d-${Date.now()}`,
+      loggedDate: selectedDate,
       name: preset.name,
       volumeMl: preset.volumeMl,
       hydrationEfficiency: preset.hydrationEfficiency,
@@ -245,8 +301,10 @@ export default function HomePage() {
   }
 
   function handleAddPantryItem(item: PantryItem) {
+    const tempMealId = `m-${Date.now()}`;
     const tempMeal: MealEntry = {
-      id: `m-${Date.now()}`,
+      id: tempMealId,
+      loggedDate: selectedDate,
       title: item.title,
       kcal: item.kcal,
       carbs: item.carbs,
@@ -256,17 +314,19 @@ export default function HomePage() {
       time: currentTimeHHMM(),
       source: "pantry",
       explanation: `Adicionado da Despensa (${item.serving}).`,
-      ingredients: [
-        {
-          id: `ing-${Date.now()}`,
-          name: item.title,
-          grams: 200,
-          kcal: item.kcal,
-          carbs: item.carbs,
-          fat: item.fat,
-          protein: item.protein,
-        },
-      ],
+      ingredients: item.ingredients?.length
+        ? item.ingredients
+        : [
+            {
+              id: `ing-${Date.now()}`,
+              name: item.title,
+              grams: 200,
+              kcal: item.kcal,
+              carbs: item.carbs,
+              fat: item.fat,
+              protein: item.protein,
+            },
+          ],
     };
 
     setState((prev) => ({
@@ -275,7 +335,16 @@ export default function HomePage() {
     }));
 
     if (authUser) {
-      void syncMealInsertToCloud(authUser.id, tempMeal);
+      void syncMealInsertToCloud(authUser.id, tempMeal).then((cloudId) => {
+        if (cloudId) {
+          setState((prev) => ({
+            ...prev,
+            meals: prev.meals.map((m) =>
+              m.id === tempMealId ? { ...m, id: cloudId } : m
+            ),
+          }));
+        }
+      });
     }
 
     notify(`+${item.kcal} kcal · ${item.title}`);
@@ -298,23 +367,33 @@ export default function HomePage() {
     notify(
       state.fasting.isActive
         ? "Jejum terminado — bom apetite!"
-        : "Jejum de 16h iniciado"
+        : `Jejum de ${state.fasting.targetHours}h iniciado`
     );
   }
 
+  function handleChangeFastingTarget(hours: number) {
+    setState((prev) => ({
+      ...prev,
+      fasting: {
+        ...prev.fasting,
+        targetHours: hours,
+      },
+    }));
+    notify(`Protocolo de jejum: ${hours}:${24 - hours}`);
+  }
+
   function handleLogWeight(kg: number) {
-    const todayStr = new Date().toISOString().slice(0, 10);
     setState((prev) => {
       const filtered = prev.weights.filter((w) => w.label !== "Hoje");
       const nextProfile = { ...prev.profile, currentWeightKg: kg };
       if (authUser) {
-        void syncWeightToCloud(authUser.id, kg);
+        void syncWeightToCloud(authUser.id, kg, todayKey);
         void syncProfileToCloud(authUser.id, nextProfile);
       }
       return {
         ...prev,
         profile: nextProfile,
-        weights: [...filtered, { date: todayStr, label: "Hoje", kg }],
+        weights: [...filtered, { date: todayKey, label: "Hoje", kg }],
       };
     });
     notify(`Peso atualizado para ${kg.toFixed(1)} kg`);
@@ -342,7 +421,8 @@ export default function HomePage() {
           authUser.id,
           updatedToday.steps,
           updatedToday.burnedKcal,
-          workoutName
+          workoutName,
+          todayKey
         );
       }
       return { ...prev, activityWeek: nextWeek };
@@ -392,6 +472,7 @@ export default function HomePage() {
   function handleResetDemo() {
     const fresh = resetKaloState();
     setState(fresh);
+    setSelectedDate(todayKey);
     notify("Dados de demonstração repostos");
   }
 
@@ -403,12 +484,18 @@ export default function HomePage() {
             <TodayLedgerCard
               profile={state.profile}
               activeTab={deckTab}
-              meals={state.meals}
-              drinks={state.drinks}
+              selectedDate={selectedDate}
+              todayKey={todayKey}
+              onShiftDate={handleShiftDate}
+              onJumpToday={() => setSelectedDate(todayKey)}
+              meals={totals.dayMeals}
+              drinks={totals.dayDrinks}
               mealTotals={totals.meals}
               drinkTotals={totals.drinks}
               effectiveGoal={effectiveGoal}
               onOpenRules={() => setShowRulesModal(true)}
+              onUpdateMeal={handleUpdateMeal}
+              onSaveToPantry={handleSaveToPantry}
               onDeleteMeal={handleDeleteMeal}
               onDeleteDrink={handleDeleteDrink}
             />
@@ -425,7 +512,11 @@ export default function HomePage() {
               pantry={state.pantry}
               fasting={state.fasting}
               weeklyCalories={state.weeklyCalories}
-              todayKcal={totals.meals.kcal}
+              todayKcal={
+                selectedDate === todayKey
+                  ? totals.meals.kcal
+                  : getDayTotals(state, todayKey, todayKey).meals.kcal
+              }
               effectiveGoalTotal={effectiveGoal.total}
               hydrationRatio={
                 totals.drinks.hydrationMl / Math.max(1, state.profile.waterGoalMl)
@@ -436,7 +527,9 @@ export default function HomePage() {
               }
               onLogDrink={handleLogDrink}
               onAddPantryItem={handleAddPantryItem}
+              onDeletePantryItem={handleDeletePantryItem}
               onToggleFasting={handleToggleFasting}
+              onChangeFastingTarget={handleChangeFastingTarget}
               onLogWeight={handleLogWeight}
               onLogWorkout={handleLogWorkout}
             />
@@ -454,7 +547,6 @@ export default function HomePage() {
           />
         )}
 
-        {/* Frosted glass bottom navigation + AI Sparkle CTA */}
         <nav className="bottom-dock" aria-label="Navegação principal">
           <div className="dock-pill-nav">
             <button
@@ -482,7 +574,7 @@ export default function HomePage() {
             type="button"
             className="dock-ai-fab"
             onClick={() => setShowAiSheet(true)}
-            aria-label="Registar comida com foto, voz ou texto"
+            aria-label="Registar comida com foto, voz, texto ou produto embalado"
             title="Registar comida com IA"
           >
             <Sparkles size={22} />

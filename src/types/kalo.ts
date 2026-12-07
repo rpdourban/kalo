@@ -12,10 +12,18 @@ export interface MealIngredient {
   carbs: number;
   fat: number;
   protein: number;
+  /** Stored per-100g density so editing grams repeatedly stays exact */
+  per100g?: {
+    kcal: number;
+    carbs: number;
+    fat: number;
+    protein: number;
+  };
 }
 
 export interface MealEntry {
   id: string;
+  loggedDate?: string; // YYYY-MM-DD
   title: string;
   kcal: number;
   carbs: number;
@@ -31,9 +39,10 @@ export interface MealEntry {
 
 export interface DrinkLog {
   id: string;
+  loggedDate?: string; // YYYY-MM-DD
   name: string;
   volumeMl: number;
-  hydrationEfficiency: number; // e.g., 1.0 = 100%, 0.9 = 90%
+  hydrationEfficiency: number;
   caffeineMg: number;
   color: string;
   time: string;
@@ -59,6 +68,7 @@ export interface WeightEntry {
 
 export interface ActivityDay {
   dayLabel: string;
+  date?: string;
   steps: number;
   burnedKcal: number;
   workoutName?: string;
@@ -74,6 +84,7 @@ export interface PantryItem {
   protein: number;
   accentColor: string;
   serving: string;
+  ingredients?: MealIngredient[];
 }
 
 export interface FastingState {
@@ -128,7 +139,7 @@ export interface AiAnalysisResult {
   protein: number;
   accentColor: string;
   confidence: "alta" | "média";
-  source: "gemini" | "local-estimator";
+  source: "gemini" | "local-estimator" | "openfoodfacts";
   ingredients: MealIngredient[];
   detectedDrink?: {
     name: string;
@@ -137,4 +148,16 @@ export interface AiAnalysisResult {
     caffeineMg: number;
     color: string;
   };
+}
+
+export interface FoodSearchProduct {
+  id: string;
+  name: string;
+  brand: string;
+  servingGrams: number;
+  kcalPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+  proteinPer100g: number;
+  barcode?: string;
 }
