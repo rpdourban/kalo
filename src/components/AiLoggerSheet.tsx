@@ -126,16 +126,14 @@ export function AiLoggerSheet({
     setError(null);
     setShowProductSearch(false);
     try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (geminiApiKey?.trim()) {
-        headers["x-gemini-api-key"] = geminiApiKey.trim();
-      }
+      const cleanKey = geminiApiKey?.replace(/[^\x21-\x7E]/g, "").trim();
       const res = await fetch("/api/analyze-meal", {
         method: "POST",
-        headers,
-        body: JSON.stringify(payload),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payload,
+          ...(cleanKey ? { geminiApiKey: cleanKey } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {

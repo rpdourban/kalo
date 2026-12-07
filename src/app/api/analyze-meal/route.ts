@@ -8,6 +8,7 @@ interface AnalyzeRequest {
   isSamplePhoto?: boolean;
   previousResult?: AiAnalysisResult;
   refinement?: string;
+  geminiApiKey?: string;
 }
 
 const ACCENT_PALETTE = ["#e69c35", "#6dbe56", "#2ba4f4", "#a855c9", "#ef6c57"];
@@ -571,7 +572,9 @@ function estimateLocally(body: AnalyzeRequest): AiAnalysisResult {
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as AnalyzeRequest;
-    const userKey = req.headers.get("x-gemini-api-key")?.trim();
+    const rawUserKey =
+      body.geminiApiKey || req.headers.get("x-gemini-api-key") || "";
+    const userKey = rawUserKey.replace(/[^\x21-\x7E]/g, "").trim();
     const serverKey = process.env.GEMINI_API_KEY?.trim();
     const apiKey =
       userKey ||
