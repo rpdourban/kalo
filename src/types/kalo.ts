@@ -76,6 +76,8 @@ export interface ActivityDay {
   workoutMinutes?: number;
 }
 
+export type RecipeCategory = "breakfast" | "lunch" | "dinner" | "snack";
+
 export interface PantryItem {
   id: string;
   title: string;
@@ -87,6 +89,9 @@ export interface PantryItem {
   serving: string;
   servings?: number;
   isRecipe?: boolean;
+  category?: RecipeCategory;
+  prepMinutes?: number;
+  steps?: string[];
   ingredients?: MealIngredient[];
 }
 

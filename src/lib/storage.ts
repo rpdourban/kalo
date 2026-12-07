@@ -15,9 +15,21 @@ export function loadKaloState(): KaloState {
     if (rawV2) {
       const parsed = JSON.parse(rawV2) as KaloState;
       if (parsed && parsed.profile && Array.isArray(parsed.meals)) {
+        const currentPantry = Array.isArray(parsed.pantry)
+          ? parsed.pantry
+          : defaults.pantry;
+        const alreadySeeded =
+          window.localStorage.getItem("kalo_starter_recipes_v1") === "1";
+        let mergedPantry = currentPantry;
+        if (!alreadySeeded && !currentPantry.some((p) => p.isRecipe)) {
+          const starterRecipes = defaults.pantry.filter((p) => p.isRecipe);
+          mergedPantry = [...starterRecipes, ...currentPantry];
+          window.localStorage.setItem("kalo_starter_recipes_v1", "1");
+        }
         return {
           ...defaults,
           ...parsed,
+          pantry: mergedPantry,
           profile: {
             ...defaults.profile,
             ...parsed.profile,

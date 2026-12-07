@@ -6,18 +6,22 @@ import {
   Check,
   ChefHat,
   ChevronRight,
+  Clock,
   Coffee,
   CopyPlus,
   Droplets,
   Flame,
   ImageIcon,
   Layers,
+  ListOrdered,
   Mic,
   Moon,
+  Plus,
   Sun,
   Sunrise,
   ThumbsUp,
   Trash2,
+  Utensils,
   Wheat,
   X,
 } from "lucide-react";
@@ -33,6 +37,7 @@ import type {
   MealEntry,
   MealIngredient,
   PantryItem,
+  RecipeCategory,
   UserProfile,
 } from "@/types/kalo";
 import { AnimatedNumber } from "./AnimatedNumber";
@@ -160,12 +165,27 @@ const EMPTY_MEAL_SLOTS = [
   },
 ] as const;
 
+const PLATE_SLOTS: {
+  id: RecipeCategory;
+  title: string;
+  kcalShare: number;
+  Icon: typeof Sunrise;
+  bg: string;
+  color: string;
+}[] = [
+  { id: "breakfast", title: "Peq. almoço", kcalShare: 0.23, Icon: Sunrise, bg: "#FEF4E2", color: "#D97706" },
+  { id: "lunch", title: "Almoço", kcalShare: 0.34, Icon: Sun, bg: "#E6F9EE", color: "#0FA958" },
+  { id: "dinner", title: "Jantar", kcalShare: 0.3, Icon: Moon, bg: "#E3F4FE", color: "#0284C7" },
+  { id: "snack", title: "Lanche", kcalShare: 0.13, Icon: Coffee, bg: "#ECEEFF", color: "#5B5FEF" },
+];
+
 interface TodayLedgerCardProps {
   subTab: HomeSubTab;
   profile: UserProfile;
   selectedDate: string;
   todayKey: string;
   meals: MealEntry[];
+  allMeals: MealEntry[];
   pantry: PantryItem[];
   todayActivity: ActivityDay;
   mealTotals: { kcal: number; carbs: number; fat: number; protein: number };
@@ -192,6 +212,8 @@ interface TodayLedgerCardProps {
   onAddPantryItem: (item: PantryItem) => void;
   onDeletePantryItem: (id: string) => void;
   onOpenRecipeBuilder: () => void;
+  onOpenRecipeDetail: (recipe: PantryItem) => void;
+  onOpenPlateBuilder: (mealType: RecipeCategory) => void;
 }
 
 export function TodayLedgerCard({
@@ -200,6 +222,7 @@ export function TodayLedgerCard({
   selectedDate,
   todayKey,
   meals,
+  allMeals,
   pantry,
   todayActivity,
   mealTotals,
@@ -216,6 +239,8 @@ export function TodayLedgerCard({
   onAddPantryItem,
   onDeletePantryItem,
   onOpenRecipeBuilder,
+  onOpenRecipeDetail,
+  onOpenPlateBuilder,
 }: TodayLedgerCardProps) {
   const [editingMeal, setEditingMeal] = useState<MealEntry | null>(null);
 
@@ -962,78 +987,257 @@ export function TodayLedgerCard({
             </div>
           )}
 
-          {/* Despensa & Receitas right inside Refeições */}
-          <div className="deck-panel-light" style={{ marginTop: 4 }}>
+          {/* 1. MONTAR PRATO EQUILIBRADO (Almoço, Jantar, Peq. Almoço, Lanche com gramas) */}
+          <div className="deck-panel-light">
             <div className="deck-panel-head">
               <div>
-                <span className="deck-panel-title">Despensa & Receitas</span>
-                <div className="deck-panel-sub">Repete favoritos em 1 toque</div>
+                <span
+                  className="deck-panel-title"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  <Utensils size={15} color="#5B5FEF" />
+                  <span>Montar Prato com Gramas</span>
+                </span>
+                <div className="deck-panel-sub">
+                  Calcula proteína, hidratos, legumes e gordura para a tua meta
+                </div>
               </div>
-              <button
-                id="btn-new-recipe"
-                type="button"
-                onClick={onOpenRecipeBuilder}
-                style={{
-                  height: 32,
-                  padding: "0 11px",
-                  borderRadius: 999,
-                  background: "#111318",
-                  color: "#FFFFFF",
-                  fontSize: "0.72rem",
-                  fontWeight: 600,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                }}
-              >
-                <ChefHat size={13} />
-                <span>Nova receita</span>
-              </button>
             </div>
 
-            {pantry.length === 0 ? (
-              <p style={{ fontSize: "0.78rem", color: "#68707D" }}>
-                Sem favoritos ainda. Cria uma receita ou guarda qualquer refeição
-                registada.
-              </p>
-            ) : (
-              <div className="pantry-grid">
-                {pantry.map((item) => (
-                  <div key={item.id} className="pantry-card-wrap">
-                    <button
-                      type="button"
-                      className="pantry-btn"
-                      onClick={() => onAddPantryItem(item)}
+            <div className="plate-launcher-grid">
+              {PLATE_SLOTS.map(({ id, title, kcalShare, Icon, bg, color }) => {
+                const targetKcal = Math.round(effectiveGoal.total * kcalShare);
+                return (
+                  <button
+                    key={id}
+                    id={`btn-plate-${id}`}
+                    type="button"
+                    className="plate-launcher-btn"
+                    onClick={() => onOpenPlateBuilder(id)}
+                  >
+                    <span
+                      className="plate-launcher-icon"
+                      style={{ background: bg, color }}
                     >
-                      <span className="pantry-btn-title">
-                        {item.isRecipe ? "🍳 " : ""}
-                        {item.title}
-                      </span>
+                      <Icon size={16} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="meal-slot-title">{title}</div>
+                      <div className="meal-slot-sub tabular">
+                        ~{targetKcal} kcal
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. AS MINHAS RECEITAS (PASSO A PASSO) */}
+          {(() => {
+            const recipes = pantry.filter((item) => item.isRecipe);
+            const favorites = pantry.filter((item) => !item.isRecipe);
+            // Build deduplicated recent meals list (last 4 distinct meal titles)
+            const seenTitles = new Set<string>();
+            const recents: MealEntry[] = [];
+            for (let i = allMeals.length - 1; i >= 0 && recents.length < 4; i--) {
+              const m = allMeals[i];
+              const key = m.title.trim().toLowerCase();
+              if (!seenTitles.has(key)) {
+                seenTitles.add(key);
+                recents.push(m);
+              }
+            }
+
+            return (
+              <>
+                <div className="deck-panel-light">
+                  <div className="deck-panel-head">
+                    <div>
                       <span
-                        className="pantry-btn-meta tabular"
-                        style={{
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
+                        className="deck-panel-title"
+                        style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                       >
-                        {item.kcal} kcal · {item.protein}g P
+                        <ChefHat size={15} color="#10C65A" />
+                        <span>As Minhas Receitas</span>
                       </span>
-                    </button>
+                      <div className="deck-panel-sub">
+                        Toca para ver ingredientes e passo a passo
+                      </div>
+                    </div>
                     <button
+                      id="btn-new-recipe"
                       type="button"
-                      className="pantry-del-btn"
-                      onClick={() => onDeletePantryItem(item.id)}
-                      title="Remover da Despensa"
-                      aria-label={`Remover ${item.title}`}
+                      onClick={onOpenRecipeBuilder}
+                      style={{
+                        height: 32,
+                        padding: "0 11px",
+                        borderRadius: 999,
+                        background: "#111318",
+                        color: "#FFFFFF",
+                        fontSize: "0.72rem",
+                        fontWeight: 600,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                      }}
                     >
-                      <Trash2 size={12} />
+                      <Plus size={13} />
+                      <span>Criar</span>
                     </button>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+
+                  {recipes.length === 0 ? (
+                    <p style={{ fontSize: "0.78rem", color: "#68707D" }}>
+                      Cria a tua primeira receita com ingredientes em gramas e
+                      passos de preparação.
+                    </p>
+                  ) : (
+                    <div className="recipes-list">
+                      {recipes.map((rec) => (
+                        <div key={rec.id} className="recipe-item-card">
+                          <button
+                            type="button"
+                            className="recipe-item-main"
+                            onClick={() => onOpenRecipeDetail(rec)}
+                          >
+                            <span className="recipe-item-title">{rec.title}</span>
+                            <div className="recipe-item-meta tabular">
+                              <span>
+                                <strong style={{ color: "#111318" }}>{rec.kcal}</strong> kcal ·{" "}
+                                <strong style={{ color: "#111318" }}>{rec.protein}g</strong> P
+                              </span>
+                              {rec.prepMinutes && (
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 3,
+                                  }}
+                                >
+                                  <Clock size={11} />
+                                  {rec.prepMinutes}m
+                                </span>
+                              )}
+                              {rec.steps && rec.steps.length > 0 && (
+                                <span className="recipe-step-badge">
+                                  <ListOrdered size={10} />
+                                  {rec.steps.length} passos
+                                </span>
+                              )}
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            className="recipe-quick-add-btn"
+                            onClick={() => onAddPantryItem(rec)}
+                            title={`Adicionar ${rec.title} ao diário`}
+                            aria-label={`Adicionar ${rec.title} ao diário`}
+                          >
+                            <Plus size={16} strokeWidth={2.5} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. FAVORITOS & RECENTES (1 TOQUE) */}
+                <div className="deck-panel-light">
+                  <div className="deck-panel-head">
+                    <div>
+                      <span className="deck-panel-title">Favoritos & Recentes</span>
+                      <div className="deck-panel-sub">Adiciona ao dia em 1 toque</div>
+                    </div>
+                  </div>
+
+                  {recents.length === 0 && favorites.length === 0 ? (
+                    <p style={{ fontSize: "0.78rem", color: "#68707D" }}>
+                      As refeições que registares aparecem aqui para repetires
+                      rapidamente.
+                    </p>
+                  ) : (
+                    <div className="pantry-grid">
+                      {recents.map((meal) => (
+                        <div key={`recent-${meal.id}`} className="pantry-card-wrap">
+                          <button
+                            type="button"
+                            className="pantry-btn"
+                            style={{ paddingRight: 11 }}
+                            onClick={() => onDuplicateMeal(meal)}
+                          >
+                            <span
+                              style={{
+                                fontSize: "0.62rem",
+                                fontWeight: 700,
+                                color: "#5B5FEF",
+                                textTransform: "uppercase",
+                              }}
+                            >
+                              Recente
+                            </span>
+                            <span className="pantry-btn-title">{meal.title}</span>
+                            <span
+                              className="pantry-btn-meta tabular"
+                              style={{
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                              }}
+                            >
+                              {meal.kcal} kcal · {meal.protein}g P
+                            </span>
+                          </button>
+                        </div>
+                      ))}
+
+                      {favorites.map((item) => (
+                        <div key={item.id} className="pantry-card-wrap">
+                          <button
+                            type="button"
+                            className="pantry-btn"
+                            onClick={() => onAddPantryItem(item)}
+                          >
+                            <span
+                              style={{
+                                fontSize: "0.62rem",
+                                fontWeight: 700,
+                                color: "#10C65A",
+                                textTransform: "uppercase",
+                              }}
+                            >
+                              Favorito
+                            </span>
+                            <span className="pantry-btn-title">{item.title}</span>
+                            <span
+                              className="pantry-btn-meta tabular"
+                              style={{
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                              }}
+                            >
+                              {item.kcal} kcal · {item.protein}g P
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="pantry-del-btn"
+                            onClick={() => onDeletePantryItem(item.id)}
+                            title="Remover favorito"
+                            aria-label={`Remover ${item.title}`}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </section>
       )}
 

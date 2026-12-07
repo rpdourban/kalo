@@ -14,8 +14,10 @@ import { AuthAccountModal } from "@/components/AuthAccountModal";
 import { BentoDeck } from "@/components/BentoDeck";
 import { KaloLogo } from "@/components/KaloLogo";
 import { OnboardingFlow } from "@/components/OnboardingFlow";
+import { PlateBuilderModal } from "@/components/PlateBuilderModal";
 import { ProfileView } from "@/components/ProfileView";
 import { RecipeBuilderModal } from "@/components/RecipeBuilderModal";
+import { RecipeDetailModal } from "@/components/RecipeDetailModal";
 import { RemindersModal } from "@/components/RemindersModal";
 import { RulesOnboardingModal } from "@/components/RulesOnboardingModal";
 import { TodayLedgerCard } from "@/components/TodayLedgerCard";
@@ -56,6 +58,7 @@ import type {
   MealEntry,
   MealReminder,
   PantryItem,
+  RecipeCategory,
   UserProfile,
 } from "@/types/kalo";
 
@@ -89,6 +92,12 @@ export default function HomePage() {
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showRemindersModal, setShowRemindersModal] = useState(false);
   const [showRecipeModal, setShowRecipeModal] = useState(false);
+  const [editingRecipe, setEditingRecipe] = useState<PantryItem | null>(null);
+  const [activeRecipeDetail, setActiveRecipeDetail] = useState<PantryItem | null>(
+    null
+  );
+  const [plateBuilderType, setPlateBuilderType] =
+    useState<RecipeCategory | null>(null);
   const [authModalMode, setAuthModalMode] = useState<"signup" | "signin" | null>(
     null
   );
@@ -423,11 +432,16 @@ export default function HomePage() {
   }
 
   function handleSaveRecipe(recipe: PantryItem) {
-    setState((prev) => ({
-      ...prev,
-      pantry: [recipe, ...prev.pantry],
-    }));
-    notify(`Receita "${recipe.title}" guardada na Despensa!`);
+    setState((prev) => {
+      const exists = prev.pantry.some((item) => item.id === recipe.id);
+      return {
+        ...prev,
+        pantry: exists
+          ? prev.pantry.map((item) => (item.id === recipe.id ? recipe : item))
+          : [recipe, ...prev.pantry],
+      };
+    });
+    notify(`Receita "${recipe.title}" guardada!`);
   }
 
   function handleDeletePantryItem(id: string) {
@@ -893,6 +907,7 @@ export default function HomePage() {
               selectedDate={selectedDate}
               todayKey={todayKey}
               meals={totals.dayMeals}
+              allMeals={state.meals}
               pantry={state.pantry}
               todayActivity={totals.todayActivity}
               mealTotals={totals.meals}
@@ -920,7 +935,12 @@ export default function HomePage() {
               onDeleteMeal={handleDeleteMeal}
               onAddPantryItem={handleAddPantryItem}
               onDeletePantryItem={handleDeletePantryItem}
-              onOpenRecipeBuilder={() => setShowRecipeModal(true)}
+              onOpenRecipeBuilder={() => {
+                setEditingRecipe(null);
+                setShowRecipeModal(true);
+              }}
+              onOpenRecipeDetail={(rec) => setActiveRecipeDetail(rec)}
+              onOpenPlateBuilder={(mealType) => setPlateBuilderType(mealType)}
             />
           )
         ) : (
@@ -1014,8 +1034,37 @@ export default function HomePage() {
 
         {showRecipeModal && (
           <RecipeBuilderModal
+            editingRecipe={editingRecipe}
             onSaveRecipe={handleSaveRecipe}
-            onClose={() => setShowRecipeModal(false)}
+            onClose={() => {
+              setShowRecipeModal(false);
+              setEditingRecipe(null);
+            }}
+          />
+        )}
+
+        {activeRecipeDetail && (
+          <RecipeDetailModal
+            recipe={activeRecipeDetail}
+            onLogRecipe={handleAddPantryItem}
+            onEditRecipe={(rec) => {
+              setEditingRecipe(rec);
+              setShowRecipeModal(true);
+            }}
+            onDeleteRecipe={handleDeletePantryItem}
+            onClose={() => setActiveRecipeDetail(null)}
+          />
+        )}
+
+        {plateBuilderType && (
+          <PlateBuilderModal
+            initialMealType={plateBuilderType}
+            profile={state.profile}
+            effectiveGoalTotal={effectiveGoal.total}
+            remainingKcalToday={Math.max(0, effectiveGoal.total - totals.meals.kcal)}
+            onLogPlate={handleAddPantryItem}
+            onSavePlateAsRecipe={handleSaveRecipe}
+            onClose={() => setPlateBuilderType(null)}
           />
         )}
 
