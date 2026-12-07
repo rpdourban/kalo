@@ -74,6 +74,36 @@ function parseGeminiJson(rawText: string) {
   return JSON.parse(cleaned);
 }
 
+async function discoverFlashModel(apiKey: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
+        apiKey
+      )}`
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const models: Array<{
+      name?: string;
+      supportedGenerationMethods?: string[];
+    }> = Array.isArray(data?.models) ? data.models : [];
+
+    const candidates = models
+      .filter(
+        (m) =>
+          m.name &&
+          m.supportedGenerationMethods?.includes("generateContent") &&
+          m.name.toLowerCase().includes("flash")
+      )
+      .map((m) => m.name!.replace(/^models\//, ""));
+
+    candidates.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    return candidates[0] || null;
+  } catch {
+    return null;
+  }
+}
+
 async function analyzeWithGemini(
   body: AnalyzeRequest,
   apiKey: string
@@ -128,9 +158,19 @@ Garante que a soma dos ingredientes bate certo com os totais kcal/carbs/fat/prot
     }
   }
 
-  let attempt = await callGeminiModel("gemini-2.5-flash", parts, apiKey);
+  const candidateModels = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-2.5-flash"];
+  let attempt = await callGeminiModel(candidateModels[0], parts, apiKey);
+
+  for (let i = 1; i < candidateModels.length; i++) {
+    if (attempt.ok || (attempt.status !== 404 && attempt.status !== 400)) break;
+    attempt = await callGeminiModel(candidateModels[i], parts, apiKey);
+  }
+
   if (!attempt.ok && (attempt.status === 404 || attempt.status === 400)) {
-    attempt = await callGeminiModel("gemini-2.0-flash", parts, apiKey);
+    const discovered = await discoverFlashModel(apiKey);
+    if (discovered && !candidateModels.includes(discovered)) {
+      attempt = await callGeminiModel(discovered, parts, apiKey);
+    }
   }
 
   if (!attempt.ok || !attempt.rawText) {
