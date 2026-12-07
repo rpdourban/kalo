@@ -16,6 +16,8 @@ import { useRef, useState } from "react";
 import type { AiAnalysisResult, MealIngredient } from "@/types/kalo";
 
 interface AiLoggerSheetProps {
+  geminiApiKey?: string;
+  onOpenAccount: () => void;
   onClose: () => void;
   onConfirmMeal: (
     result: AiAnalysisResult,
@@ -78,7 +80,12 @@ function compressImageFile(file: File): Promise<{ dataUrl: string; base64: strin
   });
 }
 
-export function AiLoggerSheet({ onClose, onConfirmMeal }: AiLoggerSheetProps) {
+export function AiLoggerSheet({
+  geminiApiKey,
+  onOpenAccount,
+  onClose,
+  onConfirmMeal,
+}: AiLoggerSheetProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [promptText, setPromptText] = useState("");
   const [submittedPrompt, setSubmittedPrompt] = useState("");
@@ -102,18 +109,28 @@ export function AiLoggerSheet({ onClose, onConfirmMeal }: AiLoggerSheetProps) {
     setLoading(true);
     setError(null);
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (geminiApiKey?.trim()) {
+        headers["x-gemini-api-key"] = geminiApiKey.trim();
+      }
       const res = await fetch("/api/analyze-meal", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload),
       });
+      const data = await res.json();
       if (!res.ok) {
-        throw new Error("Erro ao analisar");
+        throw new Error(data?.error || "Erro ao analisar");
       }
-      const data = (await res.json()) as AiAnalysisResult;
-      setResult(data);
-    } catch {
-      setError("Não foi possível analisar agora. Tenta novamente.");
+      setResult(data as AiAnalysisResult);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível analisar agora. Tenta novamente."
+      );
     } finally {
       setLoading(false);
     }
@@ -254,6 +271,14 @@ export function AiLoggerSheet({ onClose, onConfirmMeal }: AiLoggerSheetProps) {
           <div className="sheet-title-badge">
             <Sparkles size={16} color="#e87d1e" />
             <span>Registo com IA</span>
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className={`status-badge ${geminiApiKey?.trim() ? "cloud" : "local"}`}
+              style={{ marginLeft: 4 }}
+            >
+              {geminiApiKey?.trim() ? "Gemini pessoal" : "Adicionar Key"}
+            </button>
           </div>
           <button
             type="button"

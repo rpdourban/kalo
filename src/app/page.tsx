@@ -3,6 +3,7 @@
 import { CalendarDays, Sparkles, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AiLoggerSheet } from "@/components/AiLoggerSheet";
+import { AuthAccountModal } from "@/components/AuthAccountModal";
 import { BentoDeck } from "@/components/BentoDeck";
 import { ProfileView } from "@/components/ProfileView";
 import { RulesOnboardingModal } from "@/components/RulesOnboardingModal";
@@ -13,10 +14,22 @@ import {
   getTodayTotals,
 } from "@/lib/nutrition";
 import { loadKaloState, resetKaloState, saveKaloState } from "@/lib/storage";
+import { getSupabaseClient } from "@/lib/supabase";
+import {
+  fetchUserCloudData,
+  syncActivityToCloud,
+  syncDrinkDeleteToCloud,
+  syncDrinkInsertToCloud,
+  syncMealDeleteToCloud,
+  syncMealInsertToCloud,
+  syncProfileToCloud,
+  syncWeightToCloud,
+} from "@/lib/supabaseSync";
 import type {
   ActiveDeckTab,
   AiAnalysisResult,
   BottomNavTab,
+  DrinkLog,
   DrinkPreset,
   KaloState,
   MealEntry,
@@ -34,16 +47,50 @@ function currentTimeHHMM() {
 export default function HomePage() {
   const [state, setState] = useState<KaloState>(() => createInitialState());
   const hydratedRef = useRef(false);
+  const [authUser, setAuthUser] = useState<{ id: string; email?: string } | null>(
+    null
+  );
   const [bottomTab, setBottomTab] = useState<BottomNavTab>("today");
   const [deckTab, setDeckTab] = useState<ActiveDeckTab>("overview");
   const [showAiSheet, setShowAiSheet] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<"signup" | "signin" | null>(
+    null
+  );
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     const stored = loadKaloState();
     setState(stored);
     hydratedRef.current = true;
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) {
+        const u = { id: data.user.id, email: data.user.email };
+        setAuthUser(u);
+        void fetchUserCloudData(u.id, u.email, stored).then((cloudState) => {
+          setState(cloudState);
+        });
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (session?.user) {
+          const u = { id: session.user.id, email: session.user.email };
+          setAuthUser(u);
+        } else {
+          setAuthUser(null);
+        }
+      }
+    );
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -70,8 +117,9 @@ export default function HomePage() {
     photoDataUrl?: string
   ) {
     const nowTime = currentTimeHHMM();
+    const tempMealId = `m-${Date.now()}`;
     const newMeal: MealEntry = {
-      id: `m-${Date.now()}`,
+      id: tempMealId,
       title: result.title,
       kcal: result.kcal,
       carbs: result.carbs,
@@ -85,28 +133,48 @@ export default function HomePage() {
       ingredients: result.ingredients,
     };
 
-    setState((prev) => {
-      const nextDrinks = result.detectedDrink
-        ? [
-            ...prev.drinks,
-            {
-              id: `d-${Date.now()}`,
-              name: result.detectedDrink.name,
-              volumeMl: result.detectedDrink.volumeMl,
-              hydrationEfficiency: result.detectedDrink.hydrationEfficiency,
-              caffeineMg: result.detectedDrink.caffeineMg,
-              color: result.detectedDrink.color,
-              time: nowTime,
-            },
-          ]
-        : prev.drinks;
+    const tempDrink: DrinkLog | null = result.detectedDrink
+      ? {
+          id: `d-${Date.now()}`,
+          name: result.detectedDrink.name,
+          volumeMl: result.detectedDrink.volumeMl,
+          hydrationEfficiency: result.detectedDrink.hydrationEfficiency,
+          caffeineMg: result.detectedDrink.caffeineMg,
+          color: result.detectedDrink.color,
+          time: nowTime,
+        }
+      : null;
 
-      return {
-        ...prev,
-        meals: [...prev.meals, newMeal],
-        drinks: nextDrinks,
-      };
-    });
+    setState((prev) => ({
+      ...prev,
+      meals: [...prev.meals, newMeal],
+      drinks: tempDrink ? [...prev.drinks, tempDrink] : prev.drinks,
+    }));
+
+    if (authUser) {
+      void syncMealInsertToCloud(authUser.id, newMeal).then((cloudId) => {
+        if (cloudId) {
+          setState((prev) => ({
+            ...prev,
+            meals: prev.meals.map((m) =>
+              m.id === tempMealId ? { ...m, id: cloudId } : m
+            ),
+          }));
+        }
+      });
+      if (tempDrink) {
+        void syncDrinkInsertToCloud(authUser.id, tempDrink).then((cloudId) => {
+          if (cloudId) {
+            setState((prev) => ({
+              ...prev,
+              drinks: prev.drinks.map((d) =>
+                d.id === tempDrink.id ? { ...d, id: cloudId } : d
+              ),
+            }));
+          }
+        });
+      }
+    }
 
     setShowAiSheet(false);
     setBottomTab("today");
@@ -123,25 +191,41 @@ export default function HomePage() {
       ...prev,
       meals: prev.meals.filter((m) => m.id !== id),
     }));
+    if (authUser) {
+      void syncMealDeleteToCloud(id);
+    }
     notify("Refeição removida");
   }
 
   function handleLogDrink(preset: DrinkPreset) {
+    const tempDrink: DrinkLog = {
+      id: `d-${Date.now()}`,
+      name: preset.name,
+      volumeMl: preset.volumeMl,
+      hydrationEfficiency: preset.hydrationEfficiency,
+      caffeineMg: preset.caffeineMg,
+      color: preset.liquidColor,
+      time: currentTimeHHMM(),
+    };
+
     setState((prev) => ({
       ...prev,
-      drinks: [
-        ...prev.drinks,
-        {
-          id: `d-${Date.now()}`,
-          name: preset.name,
-          volumeMl: preset.volumeMl,
-          hydrationEfficiency: preset.hydrationEfficiency,
-          caffeineMg: preset.caffeineMg,
-          color: preset.liquidColor,
-          time: currentTimeHHMM(),
-        },
-      ],
+      drinks: [...prev.drinks, tempDrink],
     }));
+
+    if (authUser) {
+      void syncDrinkInsertToCloud(authUser.id, tempDrink).then((cloudId) => {
+        if (cloudId) {
+          setState((prev) => ({
+            ...prev,
+            drinks: prev.drinks.map((d) =>
+              d.id === tempDrink.id ? { ...d, id: cloudId } : d
+            ),
+          }));
+        }
+      });
+    }
+
     notify(
       preset.caffeineMg > 0
         ? `+${preset.volumeMl} ml ${preset.name} (${preset.caffeineMg} mg cafeína)`
@@ -154,39 +238,46 @@ export default function HomePage() {
       ...prev,
       drinks: prev.drinks.filter((d) => d.id !== id),
     }));
+    if (authUser) {
+      void syncDrinkDeleteToCloud(id);
+    }
     notify("Bebida removida");
   }
 
   function handleAddPantryItem(item: PantryItem) {
-    setState((prev) => ({
-      ...prev,
-      meals: [
-        ...prev.meals,
+    const tempMeal: MealEntry = {
+      id: `m-${Date.now()}`,
+      title: item.title,
+      kcal: item.kcal,
+      carbs: item.carbs,
+      fat: item.fat,
+      protein: item.protein,
+      accentColor: item.accentColor,
+      time: currentTimeHHMM(),
+      source: "pantry",
+      explanation: `Adicionado da Despensa (${item.serving}).`,
+      ingredients: [
         {
-          id: `m-${Date.now()}`,
-          title: item.title,
+          id: `ing-${Date.now()}`,
+          name: item.title,
+          grams: 200,
           kcal: item.kcal,
           carbs: item.carbs,
           fat: item.fat,
           protein: item.protein,
-          accentColor: item.accentColor,
-          time: currentTimeHHMM(),
-          source: "pantry",
-          explanation: `Adicionado da Despensa (${item.serving}).`,
-          ingredients: [
-            {
-              id: `ing-${Date.now()}`,
-              name: item.title,
-              grams: 200,
-              kcal: item.kcal,
-              carbs: item.carbs,
-              fat: item.fat,
-              protein: item.protein,
-            },
-          ],
         },
       ],
+    };
+
+    setState((prev) => ({
+      ...prev,
+      meals: [...prev.meals, tempMeal],
     }));
+
+    if (authUser) {
+      void syncMealInsertToCloud(authUser.id, tempMeal);
+    }
+
     notify(`+${item.kcal} kcal · ${item.title}`);
   }
 
@@ -215,9 +306,14 @@ export default function HomePage() {
     const todayStr = new Date().toISOString().slice(0, 10);
     setState((prev) => {
       const filtered = prev.weights.filter((w) => w.label !== "Hoje");
+      const nextProfile = { ...prev.profile, currentWeightKg: kg };
+      if (authUser) {
+        void syncWeightToCloud(authUser.id, kg);
+        void syncProfileToCloud(authUser.id, nextProfile);
+      }
       return {
         ...prev,
-        profile: { ...prev.profile, currentWeightKg: kg },
+        profile: nextProfile,
         weights: [...filtered, { date: todayStr, label: "Hoje", kg }],
       };
     });
@@ -240,6 +336,15 @@ export default function HomePage() {
             }
           : day
       );
+      const updatedToday = nextWeek[nextWeek.length - 1];
+      if (authUser && updatedToday) {
+        void syncActivityToCloud(
+          authUser.id,
+          updatedToday.steps,
+          updatedToday.burnedKcal,
+          workoutName
+        );
+      }
       return { ...prev, activityWeek: nextWeek };
     });
     notify(
@@ -254,7 +359,34 @@ export default function HomePage() {
       ...prev,
       profile: updatedProfile,
     }));
+    if (authUser) {
+      void syncProfileToCloud(authUser.id, updatedProfile);
+    }
     notify("Metas e regras atualizadas");
+  }
+
+  function handleSaveGeminiKey(key: string) {
+    const nextProfile: UserProfile = {
+      ...state.profile,
+      geminiApiKey: key,
+    };
+    setState((prev) => ({
+      ...prev,
+      profile: nextProfile,
+    }));
+    if (authUser) {
+      void syncProfileToCloud(authUser.id, nextProfile);
+    }
+    notify(key ? "Chave pessoal Gemini guardada!" : "Chave Gemini removida");
+  }
+
+  async function handleSignOut() {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setAuthUser(null);
+    notify("Sessão terminada");
   }
 
   function handleResetDemo() {
@@ -312,8 +444,12 @@ export default function HomePage() {
         ) : (
           <ProfileView
             state={state}
+            authUser={authUser}
             effectiveGoal={effectiveGoal}
             onOpenRules={() => setShowRulesModal(true)}
+            onOpenAuth={(mode) => setAuthModalMode(mode)}
+            onSignOut={() => void handleSignOut()}
+            onSaveGeminiKey={handleSaveGeminiKey}
             onResetDemo={handleResetDemo}
           />
         )}
@@ -355,6 +491,15 @@ export default function HomePage() {
 
         {showAiSheet && (
           <AiLoggerSheet
+            geminiApiKey={state.profile.geminiApiKey}
+            onOpenAccount={() => {
+              setShowAiSheet(false);
+              if (authUser) {
+                setBottomTab("profile");
+              } else {
+                setAuthModalMode("signup");
+              }
+            }}
             onClose={() => setShowAiSheet(false)}
             onConfirmMeal={handleConfirmAiMeal}
           />
@@ -365,6 +510,38 @@ export default function HomePage() {
             profile={state.profile}
             onSave={handleSaveRules}
             onClose={() => setShowRulesModal(false)}
+          />
+        )}
+
+        {authModalMode && (
+          <AuthAccountModal
+            initialMode={authModalMode}
+            onClose={() => setAuthModalMode(null)}
+            onSuccess={(info) => {
+              if (!info.needsEmailConfirmation) {
+                setAuthUser({ id: info.userId, email: info.email });
+                void fetchUserCloudData(info.userId, info.email, {
+                  ...state,
+                  profile: {
+                    ...state.profile,
+                    name: info.displayName,
+                    email: info.email,
+                    geminiApiKey: info.geminiApiKey || state.profile.geminiApiKey,
+                  },
+                }).then((cloudState) => setState(cloudState));
+                notify(`Bem-vindo, ${info.displayName}!`);
+              } else {
+                setState((prev) => ({
+                  ...prev,
+                  profile: {
+                    ...prev.profile,
+                    name: info.displayName,
+                    email: info.email,
+                    geminiApiKey: info.geminiApiKey || prev.profile.geminiApiKey,
+                  },
+                }));
+              }
+            }}
           />
         )}
 

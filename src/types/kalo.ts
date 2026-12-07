@@ -85,6 +85,8 @@ export interface FastingState {
 
 export interface UserProfile {
   name: string;
+  email?: string;
+  geminiApiKey?: string;
   sex: Sex;
   age: number;
   heightCm: number;

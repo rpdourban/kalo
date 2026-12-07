@@ -478,12 +478,27 @@ function estimateLocally(body: AnalyzeRequest): AiAnalysisResult {
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as AnalyzeRequest;
-    const apiKey = process.env.GEMINI_API_KEY;
+    const userKey = req.headers.get("x-gemini-api-key")?.trim();
+    const serverKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey =
+      userKey ||
+      (serverKey && !serverKey.includes("sua-gemini-api-key")
+        ? serverKey
+        : undefined);
 
-    if (apiKey && !apiKey.includes("sua-gemini-api-key")) {
+    if (apiKey) {
       const geminiResult = await analyzeWithGemini(body, apiKey);
       if (geminiResult) {
         return NextResponse.json(geminiResult);
+      }
+      if (userKey) {
+        return NextResponse.json(
+          {
+            error:
+              "A tua Gemini API Key parece inválida ou sem quota. Verifica a chave em Perfil → Chave de IA.",
+          },
+          { status: 401 }
+        );
       }
     }
 
