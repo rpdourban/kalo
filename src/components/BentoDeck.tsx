@@ -823,20 +823,20 @@ export function BentoDeck({
                 marginBottom: 14,
               }}
             >
-              <div style={{ background: "#1A1D25", borderRadius: 14, padding: 10 }}>
-                <div style={{ fontSize: "0.66rem", color: "#9AA1B2" }}>Atual</div>
+              <div style={{ background: "#FFFFFF", border: "1px solid rgba(17,19,24,0.08)", borderRadius: 14, padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#68707D" }}>Atual</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {latestWeight.toFixed(1)} kg
                 </div>
               </div>
-              <div style={{ background: "#1A1D25", borderRadius: 14, padding: 10 }}>
-                <div style={{ fontSize: "0.66rem", color: "#9AA1B2" }}>Objetivo</div>
+              <div style={{ background: "#FFFFFF", border: "1px solid rgba(17,19,24,0.08)", borderRadius: 14, padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#68707D" }}>Objetivo</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {targetWeightKg.toFixed(1)} kg
                 </div>
               </div>
-              <div style={{ background: "#1A1D25", borderRadius: 14, padding: 10 }}>
-                <div style={{ fontSize: "0.66rem", color: "#9AA1B2" }}>Média/dia</div>
+              <div style={{ background: "#FFFFFF", border: "1px solid rgba(17,19,24,0.08)", borderRadius: 14, padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#68707D" }}>Média/dia</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {avgWeeklyKcal}
                 </div>

@@ -169,7 +169,8 @@ export function AuthAccountModal({
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
             gap: 6,
-            background: "#1A1D25",
+            background: "#FFFFFF",
+            border: "1px solid rgba(17,19,24,0.08)",
             padding: 4,
             borderRadius: 14,
             marginBottom: 14,
@@ -186,8 +187,8 @@ export function AuthAccountModal({
               borderRadius: 10,
               fontSize: "0.8rem",
               fontWeight: 700,
-              background: mode === "signup" ? "#FFFFFF" : "transparent",
-              color: mode === "signup" ? "#111318" : "#9AA1B2",
+              background: mode === "signup" ? "#111318" : "transparent",
+              color: mode === "signup" ? "#FFFFFF" : "#68707D",
             }}
           >
             Criar conta
@@ -203,8 +204,8 @@ export function AuthAccountModal({
               borderRadius: 10,
               fontSize: "0.8rem",
               fontWeight: 700,
-              background: mode === "signin" ? "#FFFFFF" : "transparent",
-              color: mode === "signin" ? "#111318" : "#9AA1B2",
+              background: mode === "signin" ? "#111318" : "transparent",
+              color: mode === "signin" ? "#FFFFFF" : "#68707D",
             }}
           >
             Entrar
@@ -268,8 +269,8 @@ export function AuthAccountModal({
           {mode === "signup" && (
             <div
               style={{
-                background: "#1A1D25",
-                border: "1px solid rgba(91, 95, 239, 0.38)",
+                background: "#FFFFFF",
+                border: "1px solid rgba(91, 95, 239, 0.24)",
                 borderRadius: 16,
                 padding: 12,
                 display: "flex",
@@ -288,7 +289,7 @@ export function AuthAccountModal({
                 <label
                   className="field-label"
                   htmlFor="auth-gemini-key"
-                  style={{ color: "#FFFFFF" }}
+                  style={{ color: "#111318" }}
                 >
                   A tua Gemini API Key (pessoal)
                 </label>
@@ -298,7 +299,7 @@ export function AuthAccountModal({
                   rel="noreferrer"
                   style={{
                     fontSize: "0.7rem",
-                    color: "#7DD3FC",
+                    color: "#5B5FEF",
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 4,
@@ -329,7 +330,7 @@ export function AuthAccountModal({
                     right: 10,
                     top: "50%",
                     transform: "translateY(-50%)",
-                    color: "#989da6",
+                    color: "#68707D",
                   }}
                   aria-label="Mostrar ou ocultar chave"
                 >
@@ -340,7 +341,7 @@ export function AuthAccountModal({
               <p
                 style={{
                   fontSize: "0.7rem",
-                  color: "#989da6",
+                  color: "#68707D",
                   lineHeight: 1.4,
                 }}
               >
@@ -352,11 +353,11 @@ export function AuthAccountModal({
           )}
 
           {error && (
-            <p style={{ color: "#ff9b9b", fontSize: "0.78rem" }}>{error}</p>
+            <p style={{ color: "#DC2626", fontSize: "0.78rem", fontWeight: 600 }}>{error}</p>
           )}
 
           {infoMsg && (
-            <p style={{ color: "#9ae287", fontSize: "0.78rem" }}>{infoMsg}</p>
+            <p style={{ color: "#0B9A45", fontSize: "0.78rem", fontWeight: 600 }}>{infoMsg}</p>
           )}
 
           <button

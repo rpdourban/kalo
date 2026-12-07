@@ -250,11 +250,11 @@ export function RecipeBuilderModal({
                     borderRadius: 10,
                     fontSize: "0.71rem",
                     fontWeight: 700,
-                    background: active ? "#FFFFFF" : "#1A1D25",
-                    color: active ? "#111318" : "#9AA1B2",
+                    background: active ? "#111318" : "#FFFFFF",
+                    color: active ? "#FFFFFF" : "#68707D",
                     border: active
-                      ? "1px solid #FFFFFF"
-                      : "1px solid rgba(255,255,255,0.1)",
+                      ? "1px solid #111318"
+                      : "1px solid rgba(17,19,24,0.08)",
                   }}
                 >
                   {c.label}
@@ -299,7 +299,7 @@ export function RecipeBuilderModal({
               />
               <Clock
                 size={14}
-                color="#9AA1B2"
+                color="#68707D"
                 style={{
                   position: "absolute",
                   left: 11,
@@ -314,14 +314,14 @@ export function RecipeBuilderModal({
         {/* Live per-serving summary */}
         <div
           style={{
-            background: "#1A1D25",
-            borderRadius: 14,
-            padding: "10px 12px",
+            background: "#FFFFFF",
+            borderRadius: 16,
+            padding: "11px 13px",
             marginBottom: 12,
-            border: "1px solid rgba(255,255,255,0.1)",
+            border: "1px solid rgba(17,19,24,0.08)",
           }}
         >
-          <div style={{ fontSize: "0.7rem", color: "#9AA1B2", marginBottom: 4 }}>
+          <div style={{ fontSize: "0.7rem", color: "#68707D", fontWeight: 600, marginBottom: 4 }}>
             Por dose ({perServing.grams} g)
           </div>
           <div className="ai-macros-summary mono" style={{ marginBottom: 0 }}>
@@ -412,7 +412,7 @@ export function RecipeBuilderModal({
               marginBottom: 8,
             }}
           >
-            <ListOrdered size={14} color="#7DD3FC" />
+            <ListOrdered size={14} color="#5B5FEF" />
             <span>Modo de preparação (passo a passo)</span>
           </div>
 
@@ -424,10 +424,10 @@ export function RecipeBuilderModal({
                   display: "flex",
                   alignItems: "flex-start",
                   gap: 8,
-                  background: "#1A1D25",
-                  border: "1px solid rgba(255,255,255,0.09)",
-                  borderRadius: 12,
-                  padding: "8px 9px",
+                  background: "#FFFFFF",
+                  border: "1px solid rgba(17,19,24,0.08)",
+                  borderRadius: 14,
+                  padding: "9px 10px",
                 }}
               >
                 <span
@@ -436,8 +436,8 @@ export function RecipeBuilderModal({
                     width: 22,
                     height: 22,
                     borderRadius: "50%",
-                    background: "rgba(91, 95, 239, 0.25)",
-                    color: "#C7CBFF",
+                    background: "#ECEEFF",
+                    color: "#4B4FE4",
                     fontSize: "0.7rem",
                     fontWeight: 700,
                     display: "inline-flex",
@@ -463,8 +463,8 @@ export function RecipeBuilderModal({
                     background: "transparent",
                     border: "none",
                     outline: "none",
-                    color: "#FFFFFF",
-                    fontSize: "0.8rem",
+                    color: "#111318",
+                    fontSize: "0.82rem",
                     lineHeight: 1.4,
                     resize: "vertical",
                   }}

@@ -557,7 +557,7 @@ export function AiLoggerSheet({
             )}
 
             {productSearched && !productLoading && productResults.length === 0 && (
-              <p style={{ fontSize: "0.74rem", color: "#989da6", marginTop: 8 }}>
+              <p style={{ fontSize: "0.74rem", color: "#68707D", marginTop: 8 }}>
                 Nenhum produto encontrado. Aponta a câmara ao rótulo no modo
                 Câmara para análise instantânea por IA.
               </p>
@@ -584,7 +584,7 @@ export function AiLoggerSheet({
 
             {isRecording && (
               <div className="voice-wave-box">
-                <Mic size={16} color="#7da6ff" />
+                <Mic size={16} color="#3B5BFF" />
                 <div className="wave-bars" aria-hidden="true">
                   {Array.from({ length: 18 }).map((_, idx) => (
                     <span
@@ -597,7 +597,7 @@ export function AiLoggerSheet({
                     />
                   ))}
                 </div>
-                <span style={{ fontSize: "0.72rem", color: "#989da6" }}>
+                <span style={{ fontSize: "0.72rem", color: "#68707D" }}>
                   Fala agora
                 </span>
               </div>
@@ -654,10 +654,10 @@ export function AiLoggerSheet({
               <Loader2 size={16} className="spin" />
             </div>
             <div>
-              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "#FAFBFC" }}>
+              <div style={{ fontSize: "0.84rem", fontWeight: 700, color: "#111318" }}>
                 Gemini 3.5 Flash a analisar
               </div>
-              <div style={{ fontSize: "0.74rem", color: "#929AB0", marginTop: 2 }}>
+              <div style={{ fontSize: "0.74rem", color: "#68707D", marginTop: 2 }}>
                 {SCAN_STAGES[scanStageIdx]}
               </div>
             </div>
@@ -665,7 +665,7 @@ export function AiLoggerSheet({
         )}
 
         {error && (
-          <p style={{ color: "#ff9b9b", fontSize: "0.8rem", marginBottom: 10 }}>
+          <p style={{ color: "#DC2626", fontSize: "0.8rem", fontWeight: 600, marginBottom: 10 }}>
             {error}
           </p>
         )}
@@ -825,7 +825,7 @@ export function AiLoggerSheet({
               }
               style={{
                 padding: 7,
-                color: "#FAF7F2",
+                color: "#111318",
                 display: "inline-flex",
                 alignItems: "center",
               }}

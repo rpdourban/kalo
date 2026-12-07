@@ -218,7 +218,13 @@ export function IngredientEditorList({
             <button
               type="button"
               className="studio-tab"
-              style={{ height: 36, padding: "0 14px", background: "#181B24", color: "#FAFBFC" }}
+              style={{
+                height: 36,
+                padding: "0 14px",
+                background: "#FFFFFF",
+                color: "#111318",
+                border: "1px solid rgba(17,19,24,0.1)",
+              }}
               onClick={() => setAdding(false)}
             >
               Cancelar

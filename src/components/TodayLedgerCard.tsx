@@ -1342,7 +1342,12 @@ export function TodayLedgerCard({
                 <button
                   type="button"
                   className="studio-tab"
-                  style={{ height: 40, background: "#1A1D25", color: "#FFFFFF" }}
+                  style={{
+                    height: 40,
+                    background: "#FFFFFF",
+                    color: "#111318",
+                    border: "1px solid rgba(17,19,24,0.08)",
+                  }}
                   onClick={() => {
                     onDuplicateMeal(editingMeal);
                     setEditingMeal(null);
@@ -1355,7 +1360,12 @@ export function TodayLedgerCard({
                 <button
                   type="button"
                   className="studio-tab"
-                  style={{ height: 40, background: "#1A1D25", color: "#FFFFFF" }}
+                  style={{
+                    height: 40,
+                    background: "#FFFFFF",
+                    color: "#111318",
+                    border: "1px solid rgba(17,19,24,0.08)",
+                  }}
                   onClick={() => {
                     onSaveToPantry(editingMeal);
                   }}
@@ -1373,9 +1383,9 @@ export function TodayLedgerCard({
                   style={{
                     height: 40,
                     borderRadius: 10,
-                    background: "rgba(255, 77, 79, 0.16)",
-                    color: "#fca5a5",
-                    border: "1px solid rgba(255, 77, 79, 0.3)",
+                    background: "#FFECEC",
+                    color: "#DC2626",
+                    border: "1px solid rgba(255, 77, 79, 0.22)",
                     fontWeight: 700,
                     fontSize: "0.75rem",
                     display: "inline-flex",

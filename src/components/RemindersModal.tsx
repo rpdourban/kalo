@@ -104,7 +104,7 @@ export function RemindersModal({
                 ? "Notificações ativas"
                 : "Ativar notificações no dispositivo"}
             </div>
-            <div style={{ fontSize: "0.72rem", color: "#9AA1B2", marginTop: 2 }}>
+            <div style={{ fontSize: "0.72rem", color: "#68707D", marginTop: 2 }}>
               {permission === "granted"
                 ? "Avisos suaves nas horas configuradas abaixo."
                 : "No iPhone, adiciona a Kalo ao Ecrã Principal (Partilhar → Ecrã Principal) para suporte total."}
@@ -116,7 +116,7 @@ export function RemindersModal({
               height: 34,
               padding: "0 13px",
               borderRadius: 999,
-              background: "#5B5FEF",
+              background: "#111318",
               color: "#FFFFFF",
               fontSize: "0.74rem",
               fontWeight: 700,
@@ -166,7 +166,7 @@ export function RemindersModal({
                   }
                   aria-label="Nome do lembrete"
                 />
-                <div style={{ fontSize: "0.68rem", color: "#989da6" }}>
+                <div style={{ fontSize: "0.68rem", color: "#68707D" }}>
                   {rem.kind === "water" ? "Hidratação" : "Refeição"}
                 </div>
               </div>
