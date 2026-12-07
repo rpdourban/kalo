@@ -28,42 +28,52 @@ function uid(prefix: string): string {
 async function callGeminiModel(
   model: string,
   parts: Array<Record<string, unknown>>,
-  apiKey: string
+  apiKey: string,
+  timeoutMs = 7500
 ): Promise<{ ok: boolean; status: number; rawText?: string; errorMessage?: string }> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
     apiKey
   )}`;
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+        },
+      }),
+    });
 
-  const data = await res.json().catch(() => null);
+    const data = await res.json().catch(() => null);
 
-  if (!res.ok) {
-    const msg =
-      data?.error?.message || `Erro HTTP ${res.status} ao contactar ${model}`;
-    return { ok: false, status: res.status, errorMessage: msg };
-  }
+    if (!res.ok) {
+      const msg =
+        data?.error?.message || `Erro HTTP ${res.status} ao contactar ${model}`;
+      return { ok: false, status: res.status, errorMessage: msg };
+    }
 
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) {
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      return {
+        ok: false,
+        status: 502,
+        errorMessage: "O modelo não devolveu texto na resposta.",
+      };
+    }
+
+    return { ok: true, status: 200, rawText };
+  } catch {
     return {
       ok: false,
-      status: 502,
-      errorMessage: "O modelo não devolveu texto na resposta.",
+      status: 504,
+      errorMessage: `Tempo limite excedido ao contactar ${model}.`,
     };
   }
-
-  return { ok: true, status: 200, rawText };
 }
 
 function parseGeminiJson(rawText: string) {
@@ -109,7 +119,11 @@ async function discoverFlashModels(apiKey: string): Promise<string[]> {
 async function analyzeWithGemini(
   body: AnalyzeRequest,
   apiKey: string
-): Promise<{ result: AiAnalysisResult | null; errorMessage?: string }> {
+): Promise<{
+  result: AiAnalysisResult | null;
+  errorMessage?: string;
+  isAuthError?: boolean;
+}> {
   const parts: Array<Record<string, unknown>> = [];
 
   const systemPrompt = `És o motor nutricional de IA da app Kalo (em Português de Portugal).
@@ -162,31 +176,32 @@ Garante que a soma dos ingredientes bate certo com os totais kcal/carbs/fat/prot
 
   const candidateModels = [
     "gemini-3.8-flash",
-    "gemini-4-hydrogen",
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
   ];
-  let attempt = await callGeminiModel(candidateModels[0], parts, apiKey);
+  let attempt = await callGeminiModel(candidateModels[0], parts, apiKey, 8000);
 
-  // Fallback across models on 404/400/429/500/503 (only stop early on 401/403 invalid key)
-  const isRetryable = (status: number) => status !== 401 && status !== 403;
+  const isAuthErr = (status: number) => status === 401 || status === 403;
 
   for (let i = 1; i < candidateModels.length; i++) {
-    if (attempt.ok || !isRetryable(attempt.status)) break;
-    attempt = await callGeminiModel(candidateModels[i], parts, apiKey);
+    if (attempt.ok || isAuthErr(attempt.status)) break;
+    attempt = await callGeminiModel(candidateModels[i], parts, apiKey, 6500);
   }
 
-  if (!attempt.ok && isRetryable(attempt.status)) {
+  if (!attempt.ok && (attempt.status === 404 || attempt.status === 400)) {
     const discovered = await discoverFlashModels(apiKey);
-    for (const model of discovered.slice(0, 3)) {
-      if (candidateModels.includes(model)) continue;
-      attempt = await callGeminiModel(model, parts, apiKey);
-      if (attempt.ok || !isRetryable(attempt.status)) break;
+    const nextModel = discovered.find((m) => !candidateModels.includes(m));
+    if (nextModel) {
+      attempt = await callGeminiModel(nextModel, parts, apiKey, 6500);
     }
   }
 
   if (!attempt.ok || !attempt.rawText) {
-    return { result: null, errorMessage: attempt.errorMessage };
+    return {
+      result: null,
+      errorMessage: attempt.errorMessage,
+      isAuthError: isAuthErr(attempt.status),
+    };
   }
 
   try {
@@ -594,23 +609,26 @@ export async function POST(req: Request) {
         : undefined);
 
     if (apiKey) {
-      const { result: geminiResult, errorMessage } = await analyzeWithGemini(
-        body,
-        apiKey
-      );
+      const { result: geminiResult, errorMessage, isAuthError } =
+        await analyzeWithGemini(body, apiKey);
       if (geminiResult) {
         return NextResponse.json(geminiResult);
       }
-      if (userKey) {
+      if (userKey && isAuthError) {
         return NextResponse.json(
           {
             error: errorMessage
               ? `Erro Gemini: ${errorMessage}`
-              : "A tua Gemini API Key parece inválida ou sem quota. Verifica a chave em Perfil → Chave de IA.",
+              : "A tua Gemini API Key parece inválida. Verifica a chave em Perfil → Chave de IA.",
           },
           { status: 401 }
         );
       }
+      const fallback = estimateLocally(body);
+      return NextResponse.json({
+        ...fallback,
+        explanation: `${fallback.explanation} (Nota: os servidores Gemini estão temporariamente sobrecarregados, por isso aplicámos uma estimativa rápida — podes ajustar as gramas abaixo.)`,
+      });
     }
 
     const localResult = estimateLocally(body);
