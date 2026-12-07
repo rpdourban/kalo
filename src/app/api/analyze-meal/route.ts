@@ -75,14 +75,14 @@ function parseGeminiJson(rawText: string) {
   return JSON.parse(cleaned);
 }
 
-async function discoverFlashModel(apiKey: string): Promise<string | null> {
+async function discoverFlashModels(apiKey: string): Promise<string[]> {
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
         apiKey
       )}`
     );
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const data = await res.json();
     const models: Array<{
       name?: string;
@@ -94,14 +94,15 @@ async function discoverFlashModel(apiKey: string): Promise<string | null> {
         (m) =>
           m.name &&
           m.supportedGenerationMethods?.includes("generateContent") &&
-          m.name.toLowerCase().includes("flash")
+          (m.name.toLowerCase().includes("flash") ||
+            m.name.toLowerCase().includes("hydrogen"))
       )
       .map((m) => m.name!.replace(/^models\//, ""));
 
     candidates.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    return candidates[0] || null;
+    return candidates;
   } catch {
-    return null;
+    return [];
   }
 }
 
@@ -159,18 +160,28 @@ Garante que a soma dos ingredientes bate certo com os totais kcal/carbs/fat/prot
     }
   }
 
-  const candidateModels = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-2.5-flash"];
+  const candidateModels = [
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+  ];
   let attempt = await callGeminiModel(candidateModels[0], parts, apiKey);
 
+  // Fallback across models on 404/400/429/500/503 (only stop early on 401/403 invalid key)
+  const isRetryable = (status: number) => status !== 401 && status !== 403;
+
   for (let i = 1; i < candidateModels.length; i++) {
-    if (attempt.ok || (attempt.status !== 404 && attempt.status !== 400)) break;
+    if (attempt.ok || !isRetryable(attempt.status)) break;
     attempt = await callGeminiModel(candidateModels[i], parts, apiKey);
   }
 
-  if (!attempt.ok && (attempt.status === 404 || attempt.status === 400)) {
-    const discovered = await discoverFlashModel(apiKey);
-    if (discovered && !candidateModels.includes(discovered)) {
-      attempt = await callGeminiModel(discovered, parts, apiKey);
+  if (!attempt.ok && isRetryable(attempt.status)) {
+    const discovered = await discoverFlashModels(apiKey);
+    for (const model of discovered.slice(0, 3)) {
+      if (candidateModels.includes(model)) continue;
+      attempt = await callGeminiModel(model, parts, apiKey);
+      if (attempt.ok || !isRetryable(attempt.status)) break;
     }
   }
 
