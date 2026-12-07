@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bell,
   Check,
   Cloud,
   Download,
@@ -16,7 +17,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import type { KaloState } from "@/types/kalo";
 import { KaloLogo } from "./KaloLogo";
@@ -31,6 +32,7 @@ interface ProfileViewProps {
     workoutBonus: number;
   };
   onOpenRules: () => void;
+  onOpenReminders: () => void;
   onOpenAuth: (mode: "signup" | "signin") => void;
   onSignOut: () => void;
   onSaveGeminiKey: (key: string) => void;
@@ -42,18 +44,16 @@ export function ProfileView({
   authUser,
   effectiveGoal,
   onOpenRules,
+  onOpenReminders,
   onOpenAuth,
   onSignOut,
   onSaveGeminiKey,
   onResetDemo,
 }: ProfileViewProps) {
   const { profile } = state;
-  const [keyInput, setKeyInput] = useState(profile.geminiApiKey || "");
+  const [draftKey, setDraftKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
-
-  useEffect(() => {
-    setKeyInput(profile.geminiApiKey || "");
-  }, [profile.geminiApiKey]);
+  const keyInput = draftKey ?? (profile.geminiApiKey || "");
 
   function handleExport() {
     const blob = new Blob([JSON.stringify(state, null, 2)], {
@@ -247,7 +247,7 @@ export function ProfileView({
               type={showKey ? "text" : "password"}
               placeholder="AIza..."
               value={keyInput}
-              onChange={(e) => setKeyInput(e.target.value)}
+              onChange={(e) => setDraftKey(e.target.value)}
               style={{ width: "100%", paddingRight: 38 }}
             />
             <button
@@ -268,7 +268,10 @@ export function ProfileView({
           <button
             id="btn-save-gemini-key"
             type="button"
-            onClick={() => onSaveGeminiKey(keyInput.trim())}
+            onClick={() => {
+              onSaveGeminiKey(keyInput.trim());
+              setDraftKey(null);
+            }}
             style={{
               height: 42,
               padding: "0 14px",
@@ -354,6 +357,34 @@ export function ProfileView({
             >
               {profile.addBurnedKcal ? "Ativo" : "Off"}
             </span>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              fontSize: "0.84rem",
+              paddingTop: 8,
+              borderTop: "1px solid rgba(255,255,255,0.08)",
+            }}
+          >
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              <Bell size={15} color="#e87d1e" />
+              Lembretes das refeições
+            </span>
+            <button
+              type="button"
+              onClick={onOpenReminders}
+              className="mono"
+              style={{
+                fontWeight: 700,
+                color: "#e87d1e",
+                fontSize: "0.78rem",
+              }}
+            >
+              {state.reminders.filter((r) => r.enabled).length} ativos →
+            </button>
           </div>
         </div>
       </div>

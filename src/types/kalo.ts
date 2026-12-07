@@ -84,7 +84,18 @@ export interface PantryItem {
   protein: number;
   accentColor: string;
   serving: string;
+  servings?: number;
+  isRecipe?: boolean;
   ingredients?: MealIngredient[];
+}
+
+export interface MealReminder {
+  id: string;
+  label: string;
+  time: string; // HH:MM
+  enabled: boolean;
+  message: string;
+  kind: "meal" | "water";
 }
 
 export interface FastingState {
@@ -127,6 +138,7 @@ export interface KaloState {
   pantry: PantryItem[];
   fasting: FastingState;
   weeklyCalories: { day: string; kcal: number; goal: number }[];
+  reminders: MealReminder[];
 }
 
 export interface AiAnalysisResult {

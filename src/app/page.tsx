@@ -1,11 +1,13 @@
 "use client";
 
-import { CalendarDays, Sparkles, User } from "lucide-react";
+import { CalendarDays, Camera, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AiLoggerSheet } from "@/components/AiLoggerSheet";
 import { AuthAccountModal } from "@/components/AuthAccountModal";
 import { BentoDeck } from "@/components/BentoDeck";
 import { ProfileView } from "@/components/ProfileView";
+import { RecipeBuilderModal } from "@/components/RecipeBuilderModal";
+import { RemindersModal } from "@/components/RemindersModal";
 import { RulesOnboardingModal } from "@/components/RulesOnboardingModal";
 import { TodayLedgerCard } from "@/components/TodayLedgerCard";
 import {
@@ -15,6 +17,11 @@ import {
   getLocalDateKey,
   shiftDateKey,
 } from "@/lib/nutrition";
+import {
+  dispatchGentleNotification,
+  findDueReminder,
+  registerKaloServiceWorker,
+} from "@/lib/reminders";
 import { loadKaloState, resetKaloState, saveKaloState } from "@/lib/storage";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
@@ -36,6 +43,7 @@ import type {
   DrinkPreset,
   KaloState,
   MealEntry,
+  MealReminder,
   PantryItem,
   UserProfile,
 } from "@/types/kalo";
@@ -52,6 +60,7 @@ export default function HomePage() {
   const [todayKey, setTodayKey] = useState<string>("2026-12-06");
   const [selectedDate, setSelectedDate] = useState<string>("2026-12-06");
   const hydratedRef = useRef(false);
+  const remindersRef = useRef<MealReminder[]>(state.reminders);
   const [authUser, setAuthUser] = useState<{ id: string; email?: string } | null>(
     null
   );
@@ -59,22 +68,44 @@ export default function HomePage() {
   const [deckTab, setDeckTab] = useState<ActiveDeckTab>("overview");
   const [showAiSheet, setShowAiSheet] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
+  const [showRemindersModal, setShowRemindersModal] = useState(false);
+  const [showRecipeModal, setShowRecipeModal] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<"signup" | "signin" | null>(
     null
   );
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    const localToday = getLocalDateKey();
-    setTodayKey(localToday);
-    setSelectedDate(localToday);
+    remindersRef.current = state.reminders;
+  }, [state.reminders]);
 
+  useEffect(() => {
+    const localToday = getLocalDateKey();
     const stored = loadKaloState();
-    setState(stored);
     hydratedRef.current = true;
 
+    queueMicrotask(() => {
+      setTodayKey(localToday);
+      setSelectedDate(localToday);
+      setState(stored);
+    });
+
+    void registerKaloServiceWorker();
+
+    // Check gentle meal & hydration reminders every 30s
+    const remTimer = window.setInterval(() => {
+      const due = findDueReminder(remindersRef.current);
+      if (due) {
+        void dispatchGentleNotification(`Kalo · ${due.label}`, due.message);
+        setToast(`🔔 ${due.label}: ${due.message}`);
+        window.setTimeout(() => setToast(null), 5000);
+      }
+    }, 30000);
+
     const supabase = getSupabaseClient();
-    if (!supabase) return;
+    if (!supabase) {
+      return () => window.clearInterval(remTimer);
+    }
 
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
@@ -97,6 +128,7 @@ export default function HomePage() {
     );
 
     return () => {
+      window.clearInterval(remTimer);
       listener.subscription.unsubscribe();
     };
   }, []);
@@ -110,7 +142,7 @@ export default function HomePage() {
     setToast(message);
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
-    }, 2600);
+    }, 2800);
   }
 
   const totals = getDayTotals(state, selectedDate, todayKey);
@@ -231,6 +263,15 @@ export default function HomePage() {
       pantry: [newItem, ...prev.pantry],
     }));
     notify(`"${meal.title}" guardado na Despensa`);
+  }
+
+  function handleSaveRecipe(recipe: PantryItem) {
+    setState((prev) => ({
+      ...prev,
+      pantry: [recipe, ...prev.pantry],
+    }));
+    setDeckTab("pantry");
+    notify(`Receita "${recipe.title}" guardada na Despensa!`);
   }
 
   function handleDeletePantryItem(id: string) {
@@ -442,7 +483,15 @@ export default function HomePage() {
     if (authUser) {
       void syncProfileToCloud(authUser.id, updatedProfile);
     }
-    notify("Metas e regras atualizadas");
+    notify("Plano, metas e regras atualizados");
+  }
+
+  function handleSaveReminders(nextReminders: MealReminder[]) {
+    setState((prev) => ({
+      ...prev,
+      reminders: nextReminders,
+    }));
+    notify("Lembretes guardados");
   }
 
   function handleSaveGeminiKey(key: string) {
@@ -476,6 +525,8 @@ export default function HomePage() {
     notify("Dados de demonstração repostos");
   }
 
+  const activeRemindersCount = state.reminders.filter((r) => r.enabled).length;
+
   return (
     <div className="kalo-viewport">
       <main className="kalo-shell">
@@ -493,6 +544,8 @@ export default function HomePage() {
               mealTotals={totals.meals}
               drinkTotals={totals.drinks}
               effectiveGoal={effectiveGoal}
+              activeRemindersCount={activeRemindersCount}
+              onOpenReminders={() => setShowRemindersModal(true)}
               onOpenRules={() => setShowRulesModal(true)}
               onUpdateMeal={handleUpdateMeal}
               onSaveToPantry={handleSaveToPantry}
@@ -505,6 +558,7 @@ export default function HomePage() {
               onChangeTab={setDeckTab}
               weights={state.weights}
               latestWeight={totals.latestWeight}
+              targetWeightKg={state.profile.targetWeightKg}
               weightDelta={totals.weightDelta}
               activityWeek={state.activityWeek}
               todayActivity={totals.todayActivity}
@@ -528,6 +582,7 @@ export default function HomePage() {
               onLogDrink={handleLogDrink}
               onAddPantryItem={handleAddPantryItem}
               onDeletePantryItem={handleDeletePantryItem}
+              onOpenRecipeBuilder={() => setShowRecipeModal(true)}
               onToggleFasting={handleToggleFasting}
               onChangeFastingTarget={handleChangeFastingTarget}
               onLogWeight={handleLogWeight}
@@ -540,6 +595,7 @@ export default function HomePage() {
             authUser={authUser}
             effectiveGoal={effectiveGoal}
             onOpenRules={() => setShowRulesModal(true)}
+            onOpenReminders={() => setShowRemindersModal(true)}
             onOpenAuth={(mode) => setAuthModalMode(mode)}
             onSignOut={() => void handleSignOut()}
             onSaveGeminiKey={handleSaveGeminiKey}
@@ -574,16 +630,17 @@ export default function HomePage() {
             type="button"
             className="dock-ai-fab"
             onClick={() => setShowAiSheet(true)}
-            aria-label="Registar comida com foto, voz, texto ou produto embalado"
-            title="Registar comida com IA"
+            aria-label="Abrir câmara, código de barras ou registo por voz"
+            title="Câmara, Código de Barras & IA"
           >
-            <Sparkles size={22} />
+            <Camera size={22} />
           </button>
         </nav>
 
         {showAiSheet && (
           <AiLoggerSheet
             geminiApiKey={state.profile.geminiApiKey}
+            initialMode="camera"
             onOpenAccount={() => {
               setShowAiSheet(false);
               if (authUser) {
@@ -600,8 +657,25 @@ export default function HomePage() {
         {showRulesModal && (
           <RulesOnboardingModal
             profile={state.profile}
+            initialStep={1}
             onSave={handleSaveRules}
             onClose={() => setShowRulesModal(false)}
+          />
+        )}
+
+        {showRemindersModal && (
+          <RemindersModal
+            reminders={state.reminders}
+            onSave={handleSaveReminders}
+            onNotifyToast={notify}
+            onClose={() => setShowRemindersModal(false)}
+          />
+        )}
+
+        {showRecipeModal && (
+          <RecipeBuilderModal
+            onSaveRecipe={handleSaveRecipe}
+            onClose={() => setShowRecipeModal(false)}
           />
         )}
 

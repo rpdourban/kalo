@@ -16,7 +16,15 @@ export function loadKaloState(): KaloState {
     if (!parsed || !parsed.profile || !Array.isArray(parsed.meals)) {
       return createInitialState();
     }
-    return parsed;
+    const defaults = createInitialState();
+    return {
+      ...defaults,
+      ...parsed,
+      reminders:
+        Array.isArray(parsed.reminders) && parsed.reminders.length > 0
+          ? parsed.reminders
+          : defaults.reminders,
+    };
   } catch {
     return createInitialState();
   }

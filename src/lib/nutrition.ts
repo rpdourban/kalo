@@ -1,3 +1,4 @@
+import { DEFAULT_REMINDERS } from "./reminders";
 import type {
   ActivityLevel,
   DrinkLog,
@@ -195,6 +196,8 @@ export function calculateGoals(params: {
   const waterGoalMl = Math.round(weightKg * 38);
 
   return {
+    bmr: Math.round(bmr),
+    tdee: Math.round(tdee),
     baseKcalGoal,
     carbsGoal,
     proteinGoal,
@@ -530,5 +533,6 @@ export function createInitialState(): KaloState {
       { day: "Sáb", kcal: 1574, goal: 1743 },
       { day: "Hoje", kcal: 1525, goal: 1743 },
     ],
+    reminders: DEFAULT_REMINDERS,
   };
 }

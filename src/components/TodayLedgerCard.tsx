@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bell,
   BookmarkPlus,
   Check,
   ChevronLeft,
@@ -49,6 +50,8 @@ interface TodayLedgerCardProps {
     rolloverBonus: number;
     workoutBonus: number;
   };
+  activeRemindersCount: number;
+  onOpenReminders: () => void;
   onOpenRules: () => void;
   onUpdateMeal: (meal: MealEntry) => void;
   onSaveToPantry: (meal: MealEntry) => void;
@@ -68,6 +71,8 @@ export function TodayLedgerCard({
   mealTotals,
   drinkTotals,
   effectiveGoal,
+  activeRemindersCount,
+  onOpenReminders,
   onOpenRules,
   onUpdateMeal,
   onSaveToPantry,
@@ -139,14 +144,27 @@ export function TodayLedgerCard({
             </button>
           )}
           <button
+            id="btn-open-reminders"
+            type="button"
+            className="icon-chip-light"
+            onClick={onOpenReminders}
+            title="Lembretes de refeições"
+            aria-label="Lembretes de refeições"
+          >
+            <Bell size={13} />
+            {activeRemindersCount > 0 && (
+              <span className="reminder-dot-badge" />
+            )}
+          </button>
+          <button
             id="btn-open-rules"
             type="button"
             className="icon-chip-light"
             onClick={onOpenRules}
-            title="Configurar metas e regras"
+            title="Configurar objetivo, metas e regras"
           >
             <SlidersHorizontal size={13} />
-            <span>Regras</span>
+            <span>Objetivo</span>
           </button>
         </div>
       </div>

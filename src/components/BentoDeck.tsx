@@ -3,6 +3,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  ChefHat,
   Droplets,
   Footprints,
   Moon,
@@ -28,6 +29,7 @@ interface BentoDeckProps {
   onChangeTab: (tab: ActiveDeckTab) => void;
   weights: WeightEntry[];
   latestWeight: number;
+  targetWeightKg: number;
   weightDelta: number;
   activityWeek: ActivityDay[];
   todayActivity: ActivityDay;
@@ -42,6 +44,7 @@ interface BentoDeckProps {
   onLogDrink: (preset: DrinkPreset) => void;
   onAddPantryItem: (item: PantryItem) => void;
   onDeletePantryItem: (id: string) => void;
+  onOpenRecipeBuilder: () => void;
   onToggleFasting: () => void;
   onChangeFastingTarget: (hours: number) => void;
   onLogWeight: (kg: number) => void;
@@ -60,6 +63,7 @@ export function BentoDeck({
   onChangeTab,
   weights,
   latestWeight,
+  targetWeightKg,
   weightDelta,
   activityWeek,
   todayActivity,
@@ -74,6 +78,7 @@ export function BentoDeck({
   onLogDrink,
   onAddPantryItem,
   onDeletePantryItem,
+  onOpenRecipeBuilder,
   onToggleFasting,
   onChangeFastingTarget,
   onLogWeight,
@@ -88,9 +93,12 @@ export function BentoDeck({
   const [extraSteps, setExtraSteps] = useState("3200");
 
   useEffect(() => {
-    setNowMs(Date.now());
+    const init = window.setTimeout(() => setNowMs(Date.now()), 0);
     const id = window.setInterval(() => setNowMs(Date.now()), 30000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(init);
+      window.clearInterval(id);
+    };
   }, []);
 
   const targetMs = fasting.targetHours * 60 * 60 * 1000;
@@ -126,10 +134,28 @@ export function BentoDeck({
       ? { ...d, kcal: todayKcal, goal: effectiveGoalTotal }
       : d
   );
+  const avgWeeklyKcal = Math.round(
+    liveWeek.reduce((s, d) => s + d.kcal, 0) / Math.max(1, liveWeek.length)
+  );
   const maxWeekKcal = Math.max(
     ...liveWeek.map((d) => Math.max(d.kcal, d.goal)),
     2200
   );
+
+  // Dual-axis SVG coordinates for Weight vs Calorie chart (320 x 116)
+  const dualWeightPts = liveWeek.map((_, idx) => {
+    const wIdx = Math.min(
+      weights.length - 1,
+      Math.round((idx / Math.max(1, liveWeek.length - 1)) * Math.max(0, weights.length - 1))
+    );
+    const kg = weights[wIdx]?.kg ?? latestWeight;
+    const x = 22 + idx * 46;
+    const y = 86 - ((kg - minW) / rangeW) * 60;
+    return { x, y, kg };
+  });
+  const dualWeightPath = dualWeightPts
+    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y.toFixed(1)}`)
+    .join(" ");
 
   const totalSlots = 8;
   const filledHydrationSlots = Math.min(
@@ -192,7 +218,7 @@ export function BentoDeck({
           className={`deck-pill ${activeTab === "month" ? "active" : ""}`}
           onClick={() => onChangeTab(activeTab === "month" ? "overview" : "month")}
         >
-          <span>Mês</span>
+          <span>Evolução</span>
         </button>
       </div>
 
@@ -315,13 +341,25 @@ export function BentoDeck({
       {activeTab === "pantry" && (
         <div className="deck-panel">
           <div className="deck-panel-head">
-            <span className="deck-panel-title">Despensa rápida</span>
-            <span className="deck-panel-sub">1 toque para registar</span>
+            <div>
+              <span className="deck-panel-title">Despensa & Receitas</span>
+              <div className="deck-panel-sub">Repete em 1 toque</div>
+            </div>
+            <button
+              id="btn-new-recipe"
+              type="button"
+              className="deck-pill active"
+              style={{ height: 30, padding: "0 11px", fontSize: "0.72rem" }}
+              onClick={onOpenRecipeBuilder}
+            >
+              <ChefHat size={13} />
+              <span>Nova receita</span>
+            </button>
           </div>
           {pantry.length === 0 ? (
             <p style={{ fontSize: "0.78rem", color: "#989da6" }}>
-              Sem favoritos ainda. Toca em qualquer refeição registada e escolhe
-              “Guardar Despensa”.
+              Sem favoritos ainda. Cria uma receita ou guarda qualquer refeição
+              registada.
             </p>
           ) : (
             <div className="pantry-grid">
@@ -332,7 +370,10 @@ export function BentoDeck({
                     className="pantry-btn"
                     onClick={() => onAddPantryItem(item)}
                   >
-                    <span className="pantry-btn-title">{item.title}</span>
+                    <span className="pantry-btn-title">
+                      {item.isRecipe ? "🍳 " : ""}
+                      {item.title}
+                    </span>
                     <span className="pantry-btn-meta mono">
                       {item.kcal} kcal · {item.protein}g P · {item.serving}
                     </span>
@@ -356,28 +397,103 @@ export function BentoDeck({
       {(activeTab === "week" || activeTab === "month") && (
         <div className="deck-panel">
           <div className="deck-panel-head">
-            <span className="deck-panel-title">
-              {activeTab === "week" ? "Últimos 7 dias" : "Tendência mensal"}
-            </span>
-            <span className="deck-panel-sub mono">
-              Meta {effectiveGoalTotal} kcal/dia
+            <div>
+              <span className="deck-panel-title">
+                Peso vs. Média Calórica
+              </span>
+              <div className="deck-panel-sub mono">
+                Média {avgWeeklyKcal} kcal/dia · Peso {latestWeight.toFixed(1)} kg
+              </div>
+            </div>
+            <span
+              className="status-badge cloud mono"
+              style={{ fontSize: "0.68rem" }}
+            >
+              Meta {targetWeightKg.toFixed(1)} kg
             </span>
           </div>
-          <div className="week-chart-bars">
-            {liveWeek.map((d) => {
-              const pct = Math.min(100, Math.round((d.kcal / maxWeekKcal) * 100));
+
+          {/* Dual-axis SVG chart: Calorie Bars + Weight Line */}
+          <svg
+            viewBox="0 0 320 118"
+            width="100%"
+            height="122"
+            role="img"
+            aria-label="Gráfico de evolução do peso versus calorias diárias"
+          >
+            {/* Calorie goal dashed reference line */}
+            <line
+              x1="6"
+              x2="314"
+              y1={96 - Math.round((effectiveGoalTotal / maxWeekKcal) * 76)}
+              y2={96 - Math.round((effectiveGoalTotal / maxWeekKcal) * 76)}
+              stroke="rgba(255,255,255,0.16)"
+              strokeDasharray="4 4"
+            />
+
+            {/* Daily calorie bars */}
+            {liveWeek.map((d, idx) => {
+              const barH = Math.max(8, Math.round((d.kcal / maxWeekKcal) * 76));
+              const x = 11 + idx * 46;
+              const y = 96 - barH;
               const over = d.kcal > d.goal;
               return (
-                <div key={d.day} className="week-bar-col">
-                  <span className="week-bar-val mono">{d.kcal}</span>
-                  <div
-                    className={`week-bar-pill ${over ? "over" : ""}`}
-                    style={{ height: `${Math.max(10, pct)}%` }}
+                <g key={`${d.day}-${idx}`}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width="22"
+                    height={barH}
+                    rx="6"
+                    fill={
+                      over
+                        ? "rgba(232, 125, 30, 0.45)"
+                        : "rgba(108, 194, 85, 0.36)"
+                    }
                   />
-                  <span className="week-bar-day">{d.day}</span>
-                </div>
+                  <text
+                    x={x + 11}
+                    y="112"
+                    textAnchor="middle"
+                    fill="#989da6"
+                    fontSize="9.5"
+                    fontWeight="600"
+                  >
+                    {d.day}
+                  </text>
+                </g>
               );
             })}
+
+            {/* Weight trend line overlay */}
+            <path
+              d={dualWeightPath}
+              fill="none"
+              stroke="#f2c46d"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {dualWeightPts.map((pt, idx) => (
+              <circle
+                key={idx}
+                cx={pt.x}
+                cy={pt.y}
+                r="3.4"
+                fill="#1a1c20"
+                stroke="#f2c46d"
+                strokeWidth="2"
+              />
+            ))}
+          </svg>
+
+          <div className="chart-legend mono">
+            <span>
+              <i style={{ background: "#6cc255" }} /> Calorias (kcal)
+            </span>
+            <span>
+              <i style={{ background: "#f2c46d" }} /> Peso (kg)
+            </span>
           </div>
         </div>
       )}
@@ -433,7 +549,9 @@ export function BentoDeck({
           <div className="bento-card-footer">
             <div>
               <div className="bento-big-num mono">{latestWeight.toFixed(1)}</div>
-              <div className="bento-foot-lbl">kg</div>
+              <div className="bento-foot-lbl">
+                meta {targetWeightKg.toFixed(1)} kg
+              </div>
             </div>
             <div className="bento-right-metric">
               <div className="bento-big-num mono">
@@ -517,7 +635,7 @@ export function BentoDeck({
         </button>
       </div>
 
-      {/* Weight Quick Log Modal */}
+      {/* Weight Quick Log + Weight vs Kcal summary Modal */}
       {showWeightModal && (
         <div
           className="sheet-backdrop"
@@ -528,7 +646,7 @@ export function BentoDeck({
           <div className="ai-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="sheet-top-bar">
-              <span className="sheet-title-badge">Registar peso de hoje</span>
+              <span className="sheet-title-badge">Peso & Evolução</span>
               <button
                 type="button"
                 className="sheet-close-btn"
@@ -537,9 +655,41 @@ export function BentoDeck({
                 <X size={16} />
               </button>
             </div>
+
+            <div
+              className="mono"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr 1fr",
+                gap: 8,
+                marginBottom: 14,
+              }}
+            >
+              <div className="deck-panel" style={{ padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#989da6" }}>Atual</div>
+                <div style={{ fontSize: "1rem", fontWeight: 700 }}>
+                  {latestWeight.toFixed(1)} kg
+                </div>
+              </div>
+              <div className="deck-panel" style={{ padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#989da6" }}>Objetivo</div>
+                <div style={{ fontSize: "1rem", fontWeight: 700 }}>
+                  {targetWeightKg.toFixed(1)} kg
+                </div>
+              </div>
+              <div className="deck-panel" style={{ padding: 10 }}>
+                <div style={{ fontSize: "0.66rem", color: "#989da6" }}>
+                  Média/dia
+                </div>
+                <div style={{ fontSize: "1rem", fontWeight: 700 }}>
+                  {avgWeeklyKcal}
+                </div>
+              </div>
+            </div>
+
             <div className="field-group" style={{ marginBottom: 14 }}>
               <label className="field-label" htmlFor="weight-kg-input">
-                Peso atual (kg)
+                Registar novo peso (kg)
               </label>
               <input
                 id="weight-kg-input"

@@ -15,20 +15,24 @@ import type { ActivityLevel, GoalType, Sex, UserProfile } from "@/types/kalo";
 
 interface RulesOnboardingModalProps {
   profile: UserProfile;
+  initialStep?: 1 | 2 | 3;
   onSave: (updated: UserProfile) => void;
   onClose: () => void;
 }
 
 export function RulesOnboardingModal({
   profile,
+  initialStep = 1,
   onSave,
   onClose,
 }: RulesOnboardingModalProps) {
-  const [step, setStep] = useState<1 | 2 | 3>(2);
+  const [step, setStep] = useState<1 | 2 | 3>(initialStep);
+  const [name, setName] = useState(profile.name);
   const [sex, setSex] = useState<Sex>(profile.sex);
   const [age, setAge] = useState(profile.age);
   const [heightCm, setHeightCm] = useState(profile.heightCm);
   const [weightKg, setWeightKg] = useState(profile.currentWeightKg);
+  const [targetWeightKg, setTargetWeightKg] = useState(profile.targetWeightKg);
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
     profile.activityLevel
   );
@@ -52,10 +56,12 @@ export function RulesOnboardingModal({
   function finish() {
     onSave({
       ...profile,
+      name: name.trim() || profile.name,
       sex,
       age,
       heightCm,
       currentWeightKg: weightKg,
+      targetWeightKg,
       activityLevel,
       goalType,
       baseKcalGoal: computed.baseKcalGoal,
@@ -76,7 +82,7 @@ export function RulesOnboardingModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Configurar regras e metas"
+      aria-label="Configurar objetivo e metas"
     >
       <div className="rules-modal" onClick={(e) => e.stopPropagation()}>
         <div className="rules-progress-bar">
@@ -108,33 +114,72 @@ export function RulesOnboardingModal({
           </button>
         </div>
 
-        {/* STEP 1: Profile & Goal Calculator */}
+        {/* STEP 1: Complete Onboarding & TMB/TDEE Calculator */}
         {step === 1 && (
           <>
-            <h2 className="rules-heading">O teu objetivo diário</h2>
+            <h2 className="rules-heading">O teu plano e objetivo</h2>
             <p className="rules-subtitle">
-              Calculamos automaticamente calorias e macros pela fórmula Mifflin-St
-              Jeor.
+              Calculamos TMB, TDEE e a tua meta diária de calorias e macros.
             </p>
 
-            <div className="sim-card">
-              <div className="sim-goal-row" style={{ marginBottom: 4 }}>
+            <div className="sim-card" style={{ padding: 14, marginBottom: 14 }}>
+              <div className="sim-goal-row" style={{ marginBottom: 6 }}>
                 <span className="sim-big-kcal mono">
-                  {computed.baseKcalGoal} <small style={{ fontSize: "0.9rem", color: "#989da6" }}>kcal</small>
+                  {computed.baseKcalGoal}{" "}
+                  <small style={{ fontSize: "0.86rem", color: "#989da6" }}>
+                    kcal/dia
+                  </small>
                 </span>
                 <span className="sim-bonus-pill green mono">
                   {computed.proteinGoal}g prot
                 </span>
               </div>
-              <div className="mono" style={{ fontSize: "0.74rem", color: "#989da6" }}>
+
+              <div
+                className="mono"
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 6,
+                  fontSize: "0.72rem",
+                  color: "#c3c7d0",
+                  paddingBottom: 8,
+                  marginBottom: 8,
+                  borderBottom: "1px solid rgba(255,255,255,0.08)",
+                }}
+              >
+                <span>
+                  TMB (basal): <strong>{computed.bmr} kcal</strong>
+                </span>
+                <span>
+                  TDEE (manut.): <strong>{computed.tdee} kcal</strong>
+                </span>
+              </div>
+
+              <div className="mono" style={{ fontSize: "0.72rem", color: "#989da6" }}>
                 Hidratos {computed.carbsGoal}g · Gorduras {computed.fatGoal}g · Água{" "}
                 {computed.waterGoalMl} ml
               </div>
             </div>
 
+            <div className="field-group" style={{ marginBottom: 10 }}>
+              <label className="field-label" htmlFor="prof-name">
+                O teu nome
+              </label>
+              <input
+                id="prof-name"
+                className="field-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ex.: Tomás"
+              />
+            </div>
+
             <div className="form-grid">
               <div className="field-group">
-                <label className="field-label" htmlFor="prof-sex">Sexo</label>
+                <label className="field-label" htmlFor="prof-sex">
+                  Sexo
+                </label>
                 <select
                   id="prof-sex"
                   className="field-input"
@@ -146,27 +191,37 @@ export function RulesOnboardingModal({
                 </select>
               </div>
               <div className="field-group">
-                <label className="field-label" htmlFor="prof-age">Idade</label>
+                <label className="field-label" htmlFor="prof-age">
+                  Idade (anos)
+                </label>
                 <input
                   id="prof-age"
                   className="field-input mono"
                   type="number"
+                  min={14}
+                  max={99}
                   value={age}
                   onChange={(e) => setAge(Number(e.target.value) || 25)}
                 />
               </div>
               <div className="field-group">
-                <label className="field-label" htmlFor="prof-height">Altura (cm)</label>
+                <label className="field-label" htmlFor="prof-height">
+                  Altura (cm)
+                </label>
                 <input
                   id="prof-height"
                   className="field-input mono"
                   type="number"
+                  min={120}
+                  max={230}
                   value={heightCm}
                   onChange={(e) => setHeightCm(Number(e.target.value) || 175)}
                 />
               </div>
               <div className="field-group">
-                <label className="field-label" htmlFor="prof-weight">Peso (kg)</label>
+                <label className="field-label" htmlFor="prof-weight">
+                  Peso atual (kg)
+                </label>
                 <input
                   id="prof-weight"
                   className="field-input mono"
@@ -176,16 +231,30 @@ export function RulesOnboardingModal({
                   onChange={(e) => setWeightKg(Number(e.target.value) || 70)}
                 />
               </div>
-            </div>
-
-            <div className="form-grid">
               <div className="field-group">
-                <label className="field-label" htmlFor="prof-act">Atividade</label>
+                <label className="field-label" htmlFor="prof-target-weight">
+                  Peso objetivo (kg)
+                </label>
+                <input
+                  id="prof-target-weight"
+                  className="field-input mono"
+                  type="number"
+                  step="0.1"
+                  value={targetWeightKg}
+                  onChange={(e) => setTargetWeightKg(Number(e.target.value) || 70)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="prof-act">
+                  Atividade
+                </label>
                 <select
                   id="prof-act"
                   className="field-input"
                   value={activityLevel}
-                  onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
+                  onChange={(e) =>
+                    setActivityLevel(e.target.value as ActivityLevel)
+                  }
                 >
                   <option value="sedentary">Sedentário</option>
                   <option value="light">Leve (1-3x/sem)</option>
@@ -193,18 +262,41 @@ export function RulesOnboardingModal({
                   <option value="active">Ativo (6-7x/sem)</option>
                 </select>
               </div>
-              <div className="field-group">
-                <label className="field-label" htmlFor="prof-goal">Objetivo</label>
-                <select
-                  id="prof-goal"
-                  className="field-input"
-                  value={goalType}
-                  onChange={(e) => setGoalType(e.target.value as GoalType)}
-                >
-                  <option value="lose">Perder gordura</option>
-                  <option value="maintain">Manter peso</option>
-                  <option value="gain">Ganhar massa</option>
-                </select>
+            </div>
+
+            <div className="field-group" style={{ marginBottom: 10 }}>
+              <label className="field-label">Objetivo principal</label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
+                {(
+                  [
+                    { id: "lose", label: "Perder gordura" },
+                    { id: "maintain", label: "Manter" },
+                    { id: "gain", label: "Ganhar massa" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setGoalType(opt.id)}
+                    style={{
+                      height: 38,
+                      borderRadius: 11,
+                      fontSize: "0.74rem",
+                      fontWeight: 700,
+                      border:
+                        goalType === opt.id
+                          ? "1.5px solid #6cc255"
+                          : "1px solid rgba(255,255,255,0.1)",
+                      background:
+                        goalType === opt.id
+                          ? "rgba(108,194,85,0.16)"
+                          : "#1a1c20",
+                      color: goalType === opt.id ? "#b6f0a5" : "#c2c7d0",
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -219,7 +311,7 @@ export function RulesOnboardingModal({
           </>
         )}
 
-        {/* STEP 2: Rollover Unused Calories (Matches IMG_3493.PNG) */}
+        {/* STEP 2: Rollover Unused Calories */}
         {step === 2 && (
           <>
             <h2 className="rules-heading">Acumular calorias não usadas?</h2>
@@ -231,16 +323,14 @@ export function RulesOnboardingModal({
                   <span className="sim-icon-box blue">
                     <RefreshCw size={17} />
                   </span>
-                  <div>
-                    <div style={{ fontSize: "0.86rem", fontWeight: 700 }}>
-                      Ontem{" "}
-                      <span
-                        className="mono"
-                        style={{ color: "#989da6", fontWeight: 500 }}
-                      >
-                        {simBase - simUnused} de {simBase}
-                      </span>
-                    </div>
+                  <div style={{ fontSize: "0.86rem", fontWeight: 700 }}>
+                    Ontem{" "}
+                    <span
+                      className="mono"
+                      style={{ color: "#989da6", fontWeight: 500 }}
+                    >
+                      {simBase - simUnused} de {simBase}
+                    </span>
                   </div>
                 </div>
                 <span
@@ -283,9 +373,7 @@ export function RulesOnboardingModal({
                 }}
               >
                 <span>● {simBase} base</span>
-                <span style={{ color: "#2ea5ff" }}>
-                  ● +{simUnused} de ontem
-                </span>
+                <span style={{ color: "#2ea5ff" }}>● +{simUnused} de ontem</span>
               </div>
 
               <div
@@ -371,15 +459,13 @@ export function RulesOnboardingModal({
           </>
         )}
 
-        {/* STEP 3: Add Burned Calories from Workouts (Matches IMG_3494.PNG) */}
+        {/* STEP 3: Add Burned Calories */}
         {step === 3 && (
           <>
             <h2 className="rules-heading">
               Adicionar calorias queimadas à sua meta?
             </h2>
-            <p className="rules-subtitle">
-              Um treino aumenta a meta desse dia.
-            </p>
+            <p className="rules-subtitle">Um treino aumenta a meta desse dia.</p>
 
             <div className="sim-card">
               <div className="sim-top-row">
@@ -399,7 +485,11 @@ export function RulesOnboardingModal({
                     </div>
                     <div
                       className="mono"
-                      style={{ fontSize: "0.75rem", color: "#77c051", fontWeight: 700 }}
+                      style={{
+                        fontSize: "0.75rem",
+                        color: "#77c051",
+                        fontWeight: 700,
+                      }}
                     >
                       {simWorkout} kcal queimadas
                     </div>
@@ -520,7 +610,7 @@ export function RulesOnboardingModal({
                 className="primary-cta-btn"
                 onClick={finish}
               >
-                Aplicar regras
+                Aplicar plano e regras
               </button>
             </div>
           </>

@@ -5,15 +5,15 @@ import {
   Camera,
   Check,
   ChevronRight,
-  ImageIcon,
   Loader2,
   Mic,
+  RotateCcw,
   Search,
   Send,
   Sparkles,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { ensureIngredientDensity, sumIngredients } from "@/lib/nutrition";
 import type {
   AiAnalysisResult,
@@ -21,9 +21,11 @@ import type {
   MealIngredient,
 } from "@/types/kalo";
 import { IngredientEditorList } from "./IngredientEditorList";
+import { LiveCameraPanel } from "./LiveCameraPanel";
 
 interface AiLoggerSheetProps {
   geminiApiKey?: string;
+  initialMode?: "camera" | "barcode" | "text";
   onOpenAccount: () => void;
   onClose: () => void;
   onConfirmMeal: (
@@ -56,7 +58,7 @@ function compressImageFile(
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxDim = 900;
+        const maxDim = 640; // Optimized for fast Gemini vision latency
         let width = img.width;
         let height = img.height;
         if (width > maxDim || height > maxDim) {
@@ -77,7 +79,7 @@ function compressImageFile(
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
         const base64 = dataUrl.split(",")[1] || "";
         resolve({ dataUrl, base64, mimeType: "image/jpeg" });
       };
@@ -91,88 +93,104 @@ function compressImageFile(
 
 export function AiLoggerSheet({
   geminiApiKey,
+  initialMode = "camera",
   onOpenAccount,
   onClose,
   onConfirmMeal,
 }: AiLoggerSheetProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [studioTab, setStudioTab] = useState<"camera" | "barcode" | "text">(
+    initialMode
+  );
   const [promptText, setPromptText] = useState("");
   const [submittedPrompt, setSubmittedPrompt] = useState("");
   const [photoPreview, setPhotoPreview] = useState<string | undefined>();
-  const [source, setSource] = useState<"photo" | "voice" | "text">("text");
+  const [source, setSource] = useState<"photo" | "voice" | "text">("photo");
   const [loading, setLoading] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AiAnalysisResult | null>(null);
   const [showIngredients, setShowIngredients] = useState(true);
   const [refinementText, setRefinementText] = useState("");
 
-  // Packaged food / barcode search state (Open Food Facts)
-  const [showProductSearch, setShowProductSearch] = useState(false);
+  // Packaged food / barcode search state
   const [productQuery, setProductQuery] = useState("");
   const [productLoading, setProductLoading] = useState(false);
   const [productResults, setProductResults] = useState<FoodSearchProduct[]>([]);
   const [productSearched, setProductSearched] = useState(false);
 
-  async function runAnalysis(payload: {
-    text?: string;
-    imageBase64?: string;
-    mimeType?: string;
-    isSamplePhoto?: boolean;
-    previousResult?: AiAnalysisResult;
-    refinement?: string;
-  }) {
-    setLoading(true);
-    setError(null);
-    setShowProductSearch(false);
-    try {
-      const cleanKey = geminiApiKey?.replace(/[^\x21-\x7E]/g, "").trim();
-      const res = await fetch("/api/analyze-meal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...payload,
-          ...(cleanKey ? { geminiApiKey: cleanKey } : {}),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || "Erro ao analisar");
+  const runAnalysis = useCallback(
+    async (payload: {
+      text?: string;
+      imageBase64?: string;
+      mimeType?: string;
+      isSamplePhoto?: boolean;
+      previousResult?: AiAnalysisResult;
+      refinement?: string;
+    }) => {
+      setLoading(true);
+      setError(null);
+      const t0 = performance.now();
+      try {
+        const cleanKey = geminiApiKey?.replace(/[^\x21-\x7E]/g, "").trim();
+        const res = await fetch("/api/analyze-meal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...payload,
+            ...(cleanKey ? { geminiApiKey: cleanKey } : {}),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || "Erro ao analisar");
+        }
+        const normalized: AiAnalysisResult = {
+          ...(data as AiAnalysisResult),
+          ingredients: (data.ingredients || []).map((ing: MealIngredient) =>
+            ensureIngredientDensity(ing)
+          ),
+        };
+        setElapsedSec(((performance.now() - t0) / 1000).toFixed(1));
+        setResult(normalized);
+        setShowIngredients(true);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível analisar agora. Tenta novamente."
+        );
+      } finally {
+        setLoading(false);
       }
-      const normalized: AiAnalysisResult = {
-        ...(data as AiAnalysisResult),
-        ingredients: (data.ingredients || []).map((ing: MealIngredient) =>
-          ensureIngredientDensity(ing)
-        ),
-      };
-      setResult(normalized);
-      setShowIngredients(true);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível analisar agora. Tenta novamente."
-      );
-    } finally {
-      setLoading(false);
-    }
+    },
+    [geminiApiKey]
+  );
+
+  function handleCameraCapture(dataUrl: string, base64: string) {
+    setPhotoPreview(dataUrl);
+    setSource("photo");
+    setSubmittedPrompt("Foto capturada pela câmara");
+    void runAnalysis({
+      imageBase64: base64,
+      mimeType: "image/jpeg",
+      text: promptText.trim() || undefined,
+    });
   }
 
-  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function handleGalleryFile(file: File) {
     try {
       const compressed = await compressImageFile(file);
       setPhotoPreview(compressed.dataUrl);
       setSource("photo");
-      setSubmittedPrompt(promptText.trim() || "Foto da refeição");
+      setSubmittedPrompt(promptText.trim() || "Foto da galeria");
       await runAnalysis({
         imageBase64: compressed.base64,
         mimeType: compressed.mimeType,
         text: promptText.trim() || undefined,
       });
     } catch {
-      setError("Não consegui ler a imagem selecionada.");
+      setError("Não consegui ler a imagem da galeria.");
     }
   }
 
@@ -185,6 +203,90 @@ export function AiLoggerSheet({
       text: "Salmão grelhado com arroz e brócolos",
     });
   }
+
+  const handleSelectProduct = useCallback((product: FoodSearchProduct) => {
+    const grams = product.servingGrams || 100;
+    const factor = grams / 100;
+    const ing: MealIngredient = {
+      id: `off-${product.id}`,
+      name: product.brand ? `${product.name} (${product.brand})` : product.name,
+      grams,
+      kcal: Math.round(product.kcalPer100g * factor),
+      carbs: Math.round(product.carbsPer100g * factor),
+      fat: Math.round(product.fatPer100g * factor),
+      protein: Math.round(product.proteinPer100g * factor),
+      per100g: {
+        kcal: product.kcalPer100g,
+        carbs: product.carbsPer100g,
+        fat: product.fatPer100g,
+        protein: product.proteinPer100g,
+      },
+    };
+
+    const nextResult: AiAnalysisResult = {
+      title: product.name,
+      explanation: `Valores nutricionais exatos (${product.brand}${
+        product.barcode ? ` · EAN ${product.barcode}` : ""
+      }). Ajusta as gramas abaixo antes de confirmar.`,
+      totalGrams: grams,
+      kcal: ing.kcal,
+      carbs: ing.carbs,
+      fat: ing.fat,
+      protein: ing.protein,
+      accentColor: "#2ba4f4",
+      confidence: "alta",
+      source: "openfoodfacts",
+      ingredients: [ing],
+    };
+
+    setSource("text");
+    setSubmittedPrompt(
+      product.barcode ? `Código ${product.barcode}` : product.name
+    );
+    setElapsedSec("0.4");
+    setResult(nextResult);
+    setShowIngredients(true);
+  }, []);
+
+  const lookupBarcodeOrQuery = useCallback(
+    async (q: string, autoPickFirst = false) => {
+      const clean = q.trim();
+      if (clean.length < 2) return;
+      setProductLoading(true);
+      setProductSearched(true);
+      setError(null);
+      try {
+        const res = await fetch(
+          `/api/food-search?q=${encodeURIComponent(clean)}`
+        );
+        const data = await res.json();
+        const items: FoodSearchProduct[] = Array.isArray(data.products)
+          ? data.products
+          : [];
+        setProductResults(items);
+        if (autoPickFirst && items.length > 0) {
+          handleSelectProduct(items[0]);
+        } else if (autoPickFirst && items.length === 0) {
+          setError(
+            `Código ${clean} não encontrado na Open Food Facts. Tira foto ao rótulo ou pesquisa pelo nome!`
+          );
+        }
+      } catch {
+        setProductResults([]);
+      } finally {
+        setProductLoading(false);
+      }
+    },
+    [handleSelectProduct]
+  );
+
+  const handleBarcodeDetected = useCallback(
+    (code: string) => {
+      setProductQuery(code);
+      void lookupBarcodeOrQuery(code, true);
+    },
+    [lookupBarcodeOrQuery]
+  );
 
   function handleVoiceToggle() {
     if (isRecording) {
@@ -233,63 +335,6 @@ export function AiLoggerSheet({
     recognition.start();
   }
 
-  async function handleProductSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const q = productQuery.trim();
-    if (q.length < 2) return;
-    setProductLoading(true);
-    setProductSearched(true);
-    try {
-      const res = await fetch(`/api/food-search?q=${encodeURIComponent(q)}`);
-      const data = await res.json();
-      setProductResults(Array.isArray(data.products) ? data.products : []);
-    } catch {
-      setProductResults([]);
-    } finally {
-      setProductLoading(false);
-    }
-  }
-
-  function handleSelectProduct(product: FoodSearchProduct) {
-    const grams = product.servingGrams || 100;
-    const factor = grams / 100;
-    const ing: MealIngredient = {
-      id: `off-${product.id}`,
-      name: product.brand ? `${product.name} (${product.brand})` : product.name,
-      grams,
-      kcal: Math.round(product.kcalPer100g * factor),
-      carbs: Math.round(product.carbsPer100g * factor),
-      fat: Math.round(product.fatPer100g * factor),
-      protein: Math.round(product.proteinPer100g * factor),
-      per100g: {
-        kcal: product.kcalPer100g,
-        carbs: product.carbsPer100g,
-        fat: product.fatPer100g,
-        protein: product.proteinPer100g,
-      },
-    };
-
-    const nextResult: AiAnalysisResult = {
-      title: product.name,
-      explanation: `Valores nutricionais oficiais (Open Food Facts · ${product.brand}). Ajusta as gramas exatas abaixo antes de confirmar.`,
-      totalGrams: grams,
-      kcal: ing.kcal,
-      carbs: ing.carbs,
-      fat: ing.fat,
-      protein: ing.protein,
-      accentColor: "#2ba4f4",
-      confidence: "alta",
-      source: "openfoodfacts",
-      ingredients: [ing],
-    };
-
-    setSource("text");
-    setSubmittedPrompt(product.name);
-    setResult(nextResult);
-    setShowProductSearch(false);
-    setShowIngredients(true);
-  }
-
   async function handleTextSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (result) {
@@ -322,13 +367,21 @@ export function AiLoggerSheet({
     });
   }
 
+  function resetToCapture() {
+    setResult(null);
+    setPhotoPreview(undefined);
+    setSubmittedPrompt("");
+    setError(null);
+    setElapsedSec(null);
+  }
+
   return (
     <div
       className="sheet-backdrop"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Registar refeição com IA"
+      aria-label="Registar refeição com IA ou Câmara"
     >
       <div className="ai-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
@@ -336,93 +389,100 @@ export function AiLoggerSheet({
         <div className="sheet-top-bar">
           <div className="sheet-title-badge">
             <Sparkles size={16} color="#e87d1e" />
-            <span>Registo com IA</span>
+            <span>Registar</span>
             <button
               type="button"
               onClick={onOpenAccount}
               className={`status-badge ${geminiApiKey?.trim() ? "cloud" : "local"}`}
               style={{ marginLeft: 4 }}
             >
-              {geminiApiKey?.trim() ? "Gemini pessoal" : "Adicionar Key"}
+              {geminiApiKey?.trim() ? "Gemini rápido" : "Adicionar Key"}
             </button>
           </div>
-          <button
-            type="button"
-            className="sheet-close-btn"
-            onClick={onClose}
-            aria-label="Fechar"
-          >
-            <X size={16} />
-          </button>
+          <div style={{ display: "flex", gap: 6 }}>
+            {result && (
+              <button
+                type="button"
+                className="sheet-close-btn"
+                onClick={resetToCapture}
+                title="Voltar à câmara"
+                aria-label="Voltar à câmara"
+              >
+                <RotateCcw size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className="sheet-close-btn"
+              onClick={onClose}
+              aria-label="Fechar"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          onChange={handleFileSelect}
-          style={{ display: "none" }}
-        />
+        {/* Studio mode tabs when no result yet */}
+        {!result && !loading && (
+          <div className="studio-tabs">
+            <button
+              type="button"
+              className={`studio-tab ${studioTab === "camera" ? "active" : ""}`}
+              onClick={() => setStudioTab("camera")}
+            >
+              <Camera size={14} />
+              <span>Câmara</span>
+            </button>
+            <button
+              type="button"
+              className={`studio-tab ${studioTab === "barcode" ? "active" : ""}`}
+              onClick={() => setStudioTab("barcode")}
+            >
+              <Barcode size={14} />
+              <span>Cód. Barras</span>
+            </button>
+            <button
+              type="button"
+              className={`studio-tab ${studioTab === "text" ? "active" : ""}`}
+              onClick={() => setStudioTab("text")}
+            >
+              <Mic size={14} />
+              <span>Voz / Texto</span>
+            </button>
+          </div>
+        )}
 
-        {/* Top quick capture options (4-column grid) */}
-        <div className="capture-actions-4">
-          <button
-            id="btn-take-photo"
-            type="button"
-            className="capture-btn primary"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={loading}
-          >
-            <Camera size={17} />
-            <span>Foto</span>
-          </button>
+        {/* Embedded Live Camera (Photo or Barcode mode) */}
+        {!result && !loading && (studioTab === "camera" || studioTab === "barcode") && (
+          <LiveCameraPanel
+            mode={studioTab === "barcode" ? "barcode" : "photo"}
+            onModeChange={(m) =>
+              setStudioTab(m === "barcode" ? "barcode" : "camera")
+            }
+            onCapturePhoto={handleCameraCapture}
+            onSelectGalleryFile={handleGalleryFile}
+            onDetectBarcode={handleBarcodeDetected}
+            onSamplePhoto={handleSamplePhoto}
+            disabled={loading || productLoading}
+          />
+        )}
 
-          <button
-            id="btn-voice-log"
-            type="button"
-            className={`capture-btn ${isRecording ? "recording" : ""}`}
-            onClick={handleVoiceToggle}
-            disabled={loading}
-          >
-            <Mic size={17} />
-            <span>{isRecording ? "A ouvir" : "Voz"}</span>
-          </button>
-
-          <button
-            id="btn-barcode-search"
-            type="button"
-            className={`capture-btn ${showProductSearch ? "active-blue" : ""}`}
-            onClick={() => setShowProductSearch((v) => !v)}
-            disabled={loading}
-          >
-            <Barcode size={17} />
-            <span>Embalado</span>
-          </button>
-
-          <button
-            id="btn-sample-photo"
-            type="button"
-            className="capture-btn"
-            onClick={handleSamplePhoto}
-            disabled={loading}
-          >
-            <ImageIcon size={17} />
-            <span>Exemplo</span>
-          </button>
-        </div>
-
-        {/* Packaged food / barcode lookup (Open Food Facts) */}
-        {showProductSearch && (
+        {/* Barcode / Packaged food manual lookup below scanner */}
+        {!result && !loading && studioTab === "barcode" && (
           <div className="product-search-box">
-            <form onSubmit={handleProductSearch} className="product-search-form">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void lookupBarcodeOrQuery(productQuery, false);
+              }}
+              className="product-search-form"
+            >
               <input
                 className="field-input"
-                style={{ height: 38, flex: 1, fontSize: "0.82rem" }}
-                placeholder="Nome ou código de barras (ex.: Iogurte Mimosa)"
+                style={{ height: 38, flex: 1, fontSize: "0.8rem" }}
+                placeholder="Ou escreve o código de barras / nome do produto..."
                 value={productQuery}
                 onChange={(e) => setProductQuery(e.target.value)}
-                autoFocus
               />
               <button
                 type="submit"
@@ -459,59 +519,77 @@ export function AiLoggerSheet({
             )}
 
             {productSearched && !productLoading && productResults.length === 0 && (
-              <p style={{ fontSize: "0.75rem", color: "#989da6", marginTop: 8 }}>
-                Nenhum produto encontrado. Tenta outro termo ou código de barras.
+              <p style={{ fontSize: "0.74rem", color: "#989da6", marginTop: 8 }}>
+                Nenhum produto encontrado. Aponta a câmara ao rótulo no modo
+                Câmara para análise instantânea por IA.
               </p>
             )}
           </div>
         )}
 
-        {/* Voice waveform indicator */}
-        {isRecording && (
-          <div className="voice-wave-box">
-            <Mic size={16} color="#7da6ff" />
-            <div className="wave-bars" aria-hidden="true">
-              {Array.from({ length: 18 }).map((_, idx) => (
-                <span
-                  key={idx}
-                  className="wave-bar"
-                  style={{
-                    height: `${8 + ((idx * 7) % 16)}px`,
-                    animationDelay: `${idx * 0.06}s`,
+        {/* Voice & quick prompts tab */}
+        {!result && !loading && studioTab === "text" && (
+          <>
+            <button
+              id="btn-voice-log"
+              type="button"
+              className={`voice-big-btn ${isRecording ? "recording" : ""}`}
+              onClick={handleVoiceToggle}
+            >
+              <Mic size={18} />
+              <span>
+                {isRecording
+                  ? "A ouvir... toca para parar"
+                  : "Toca para dizer o que comeste (PT)"}
+              </span>
+            </button>
+
+            {isRecording && (
+              <div className="voice-wave-box">
+                <Mic size={16} color="#7da6ff" />
+                <div className="wave-bars" aria-hidden="true">
+                  {Array.from({ length: 18 }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className="wave-bar"
+                      style={{
+                        height: `${8 + ((idx * 7) % 16)}px`,
+                        animationDelay: `${idx * 0.06}s`,
+                      }}
+                    />
+                  ))}
+                </div>
+                <span style={{ fontSize: "0.72rem", color: "#989da6" }}>
+                  Fala agora
+                </span>
+              </div>
+            )}
+
+            <div className="quick-examples">
+              {[
+                "Dois ovos estrelados, uma torrada com manteiga e um flat white",
+                "Peito de frango com arroz e legumes",
+                "Iogurte grego com aveia e mirtilos",
+              ].map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  className="example-chip"
+                  onClick={() => {
+                    setSource("text");
+                    setSubmittedPrompt(sample);
+                    void runAnalysis({ text: sample });
                   }}
-                />
+                >
+                  “{sample}”
+                </button>
               ))}
             </div>
-            <span style={{ fontSize: "0.72rem", color: "#989da6" }}>Fala agora</span>
-          </div>
+          </>
         )}
 
-        {/* Quick examples before first analysis */}
-        {!result && !loading && !showProductSearch && (
-          <div className="quick-examples">
-            {[
-              "Dois ovos estrelados, uma torrada com manteiga e um flat white",
-              "Peito de frango com arroz e legumes",
-              "Iogurte grego com aveia e mirtilos",
-            ].map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                className="example-chip"
-                onClick={() => {
-                  setSource("text");
-                  setSubmittedPrompt(sample);
-                  void runAnalysis({ text: sample });
-                }}
-              >
-                “{sample}”
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Photo preview */}
-        {photoPreview && (
+        {/* Photo preview during loading or result */}
+        {photoPreview && (loading || result) && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={photoPreview}
@@ -520,12 +598,10 @@ export function AiLoggerSheet({
           />
         )}
 
-        {/* User bubble */}
-        {submittedPrompt && (
+        {submittedPrompt && (loading || result) && (
           <div className="user-prompt-bubble">{submittedPrompt}</div>
         )}
 
-        {/* Loading state */}
         {loading && (
           <div
             style={{
@@ -538,12 +614,12 @@ export function AiLoggerSheet({
             }}
           >
             <Loader2 size={17} className="spin" />
-            <span>A identificar alimentos, porções e macronutrientes...</span>
+            <span>Análise rápida em curso...</span>
           </div>
         )}
 
         {error && (
-          <p style={{ color: "#ff9b9b", fontSize: "0.82rem", marginBottom: 10 }}>
+          <p style={{ color: "#ff9b9b", fontSize: "0.8rem", marginBottom: 10 }}>
             {error}
           </p>
         )}
@@ -551,6 +627,32 @@ export function AiLoggerSheet({
         {/* AI / Product Result with direct inline gram editing */}
         {result && !loading && (
           <div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                marginBottom: 6,
+              }}
+            >
+              <strong style={{ fontSize: "0.95rem" }}>{result.title}</strong>
+              {elapsedSec && (
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: "0.68rem",
+                    color: "#9ae287",
+                    background: "rgba(108,194,85,0.14)",
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                  }}
+                >
+                  {elapsedSec}s
+                </span>
+              )}
+            </div>
+
             <p className="ai-response-block">{result.explanation}</p>
 
             <div className="ai-macros-summary mono">
@@ -575,7 +677,7 @@ export function AiLoggerSheet({
               onClick={() => setShowIngredients((s) => !s)}
             >
               <span>
-                {result.ingredients.length} ingredientes · editar gramas
+                {result.ingredients.length} ingredientes · corrigir gramas
               </span>
               <ChevronRight
                 size={14}
@@ -594,20 +696,22 @@ export function AiLoggerSheet({
             )}
 
             <div className="quick-examples">
-              {["Comi só metade", "+1 colher de azeite", "Sem manteiga"].map(
-                (adj) => (
-                  <button
-                    key={adj}
-                    type="button"
-                    className="example-chip"
-                    onClick={() =>
-                      void runAnalysis({ previousResult: result, refinement: adj })
-                    }
-                  >
-                    {adj}
-                  </button>
-                )
-              )}
+              {[
+                "Foi cozinhado com 1 colher de azeite",
+                "É leite magro",
+                "Comi só metade",
+              ].map((adj) => (
+                <button
+                  key={adj}
+                  type="button"
+                  className="example-chip"
+                  onClick={() =>
+                    void runAnalysis({ previousResult: result, refinement: adj })
+                  }
+                >
+                  {adj}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -625,7 +729,9 @@ export function AiLoggerSheet({
                   : setPromptText(e.target.value)
               }
               placeholder={
-                result ? "Alterar alguma coisa?" : "Escreve o que comeste..."
+                result
+                  ? "Nota curta (ex.: 1 colher de azeite, leite magro)..."
+                  : "Ou descreve o que comeste..."
               }
               disabled={loading}
             />
