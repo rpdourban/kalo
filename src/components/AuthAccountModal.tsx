@@ -169,7 +169,7 @@ export function AuthAccountModal({
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
             gap: 6,
-            background: "#1a1c20",
+            background: "#1A2D26",
             padding: 4,
             borderRadius: 14,
             marginBottom: 14,
@@ -186,8 +186,8 @@ export function AuthAccountModal({
               borderRadius: 10,
               fontSize: "0.8rem",
               fontWeight: 700,
-              background: mode === "signup" ? "#f4f4f2" : "transparent",
-              color: mode === "signup" ? "#131416" : "#989da6",
+              background: mode === "signup" ? "#FAF7F2" : "transparent",
+              color: mode === "signup" ? "#16221D" : "#9CB2A8",
             }}
           >
             Criar conta
@@ -203,8 +203,8 @@ export function AuthAccountModal({
               borderRadius: 10,
               fontSize: "0.8rem",
               fontWeight: 700,
-              background: mode === "signin" ? "#f4f4f2" : "transparent",
-              color: mode === "signin" ? "#131416" : "#989da6",
+              background: mode === "signin" ? "#FAF7F2" : "transparent",
+              color: mode === "signin" ? "#16221D" : "#9CB2A8",
             }}
           >
             Entrar
@@ -268,8 +268,8 @@ export function AuthAccountModal({
           {mode === "signup" && (
             <div
               style={{
-                background: "#181a1f",
-                border: "1px solid rgba(43, 164, 244, 0.25)",
+                background: "#1A2D26",
+                border: "1px solid rgba(217, 104, 56, 0.35)",
                 borderRadius: 16,
                 padding: 12,
                 display: "flex",

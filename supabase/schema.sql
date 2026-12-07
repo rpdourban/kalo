@@ -25,6 +25,7 @@ create table if not exists public.profiles (
   add_burned_kcal boolean default false,
   fasting_target_hours integer default 16,
   streak_days integer default 1,
+  onboarding_completed boolean default false,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );

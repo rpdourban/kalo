@@ -73,6 +73,7 @@ export async function fetchUserCloudData(
       p?.rollover_unused_kcal ?? fallbackState.profile.rolloverUnusedKcal,
     addBurnedKcal: p?.add_burned_kcal ?? fallbackState.profile.addBurnedKcal,
     streakDays: p?.streak_days ?? 1,
+    onboardingCompleted: Boolean(p?.onboarding_completed),
   };
 
   const cloudMeals: MealEntry[] = (mealsRes.data || []).map((row) => {
@@ -237,6 +238,7 @@ export async function syncProfileToCloud(
     caffeine_limit_mg: profile.caffeineLimitMg,
     rollover_unused_kcal: profile.rolloverUnusedKcal,
     add_burned_kcal: profile.addBurnedKcal,
+    onboarding_completed: profile.onboardingCompleted,
     updated_at: new Date().toISOString(),
   });
 }

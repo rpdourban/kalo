@@ -16,9 +16,10 @@ import {
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import { useState } from "react";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { calculateGoals } from "@/lib/nutrition";
 import type { KaloState } from "@/types/kalo";
 import { KaloLogo } from "./KaloLogo";
 
@@ -32,6 +33,7 @@ interface ProfileViewProps {
     workoutBonus: number;
   };
   onOpenRules: () => void;
+  onRedoOnboarding: () => void;
   onOpenReminders: () => void;
   onOpenAuth: (mode: "signup" | "signin") => void;
   onSignOut: () => void;
@@ -44,6 +46,7 @@ export function ProfileView({
   authUser,
   effectiveGoal,
   onOpenRules,
+  onRedoOnboarding,
   onOpenReminders,
   onOpenAuth,
   onSignOut,
@@ -54,6 +57,15 @@ export function ProfileView({
   const [draftKey, setDraftKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const keyInput = draftKey ?? (profile.geminiApiKey || "");
+
+  const { bmr, tdee } = calculateGoals({
+    sex: profile.sex,
+    age: profile.age,
+    heightCm: profile.heightCm,
+    weightKg: profile.currentWeightKg,
+    activityLevel: profile.activityLevel,
+    goalType: profile.goalType,
+  });
 
   function handleExport() {
     const blob = new Blob([JSON.stringify(state, null, 2)], {
@@ -69,22 +81,22 @@ export function ProfileView({
 
   return (
     <div className="profile-view">
-      <div className="profile-hero">
+      {/* Deep Botanical Forest Profile Hero */}
+      <div className="profile-forest-hero">
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            marginBottom: 14,
           }}
         >
-          <div className="brand-lockup">
-            <KaloLogo size={28} />
+          <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+            <KaloLogo size={38} />
             <div>
-              <div style={{ fontWeight: 800, fontSize: "1.08rem" }}>
-                {profile.name}
+              <div className="display" style={{ fontWeight: 600, fontSize: "1.22rem" }}>
+                {profile.name || "O teu perfil"}
               </div>
-              <div style={{ fontSize: "0.74rem", color: "#6c7078" }}>
+              <div style={{ fontSize: "0.74rem", color: "#9CB2A8" }}>
                 {authUser?.email
                   ? authUser.email
                   : profile.goalType === "lose"
@@ -96,41 +108,60 @@ export function ProfileView({
             </div>
           </div>
 
-          <div className="streak-pill mono">
-            <Flame size={14} fill="currentColor" />
-            <span>{profile.streakDays}d</span>
+          <div className="hero-bonus-chip mono" style={{ background: "rgba(217,104,56,0.22)", color: "#FFD2BE" }}>
+            <Flame size={13} style={{ display: "inline", verticalAlign: "-2px" }} />{" "}
+            {profile.streakDays}d
           </div>
         </div>
 
-        <div className="metric-grid" style={{ marginBottom: 0 }}>
-          <div className="metric-tile">
-            <span className="metric-label">Meta hoje</span>
-            <span className="metric-value mono">{effectiveGoal.total}</span>
+        <div className="profile-macro-grid mono">
+          <div className="profile-macro-tile">
+            <span>Meta</span>
+            <strong>{effectiveGoal.total}</strong>
           </div>
-          <div className="metric-tile">
-            <span className="metric-label">Proteína</span>
-            <span className="metric-value mono">{profile.proteinGoal}g</span>
+          <div className="profile-macro-tile">
+            <span>TMB</span>
+            <strong>{bmr}</strong>
           </div>
-          <div className="metric-tile">
-            <span className="metric-label">Hidratos</span>
-            <span className="metric-value mono">{profile.carbsGoal}g</span>
+          <div className="profile-macro-tile">
+            <span>TDEE</span>
+            <strong>{tdee}</strong>
           </div>
-          <div className="metric-tile">
-            <span className="metric-label">Gorduras</span>
-            <span className="metric-value mono">{profile.fatGoal}g</span>
+          <div className="profile-macro-tile">
+            <span>Prot</span>
+            <strong>{profile.proteinGoal}g</strong>
           </div>
         </div>
+
+        <button
+          id="btn-redo-onboarding"
+          type="button"
+          onClick={onRedoOnboarding}
+          style={{
+            marginTop: 12,
+            width: "100%",
+            height: 36,
+            borderRadius: 12,
+            background: "rgba(250,247,242,0.1)",
+            color: "#FAF7F2",
+            fontSize: "0.76rem",
+            fontWeight: 700,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
+        >
+          <Sparkles size={13} />
+          <span>Refazer Onboarding TMB / TDEE</span>
+        </button>
       </div>
 
       {/* Account & Cloud Card */}
-      <div className="profile-card-dark">
+      <div className="profile-card-light">
         <div className="deck-panel-head">
           <span className="deck-panel-title">Conta & Sincronização</span>
-          <span
-            className={`status-badge ${
-              authUser ? "cloud" : isSupabaseConfigured ? "local" : "local"
-            }`}
-          >
+          <span className={`status-badge ${authUser ? "cloud" : "local"}`}>
             {authUser ? (
               <>
                 <Cloud size={12} />
@@ -154,8 +185,8 @@ export function ProfileView({
               gap: 10,
             }}
           >
-            <div style={{ fontSize: "0.78rem", color: "#c2c7d0" }}>
-              Sessão ativa em <strong style={{ color: "#fff" }}>{authUser.email}</strong>
+            <div style={{ fontSize: "0.78rem", color: "#58665F" }}>
+              Sessão ativa em <strong style={{ color: "#16221D" }}>{authUser.email}</strong>
             </div>
             <button
               type="button"
@@ -169,16 +200,16 @@ export function ProfileView({
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <p style={{ fontSize: "0.78rem", color: "#989da6", lineHeight: 1.45 }}>
+            <p style={{ fontSize: "0.78rem", color: "#58665F", lineHeight: 1.45 }}>
               Cria a tua conta para guardar o teu diário na cloud (Supabase) e
-              associar a tua chave pessoal de IA.
+              sincronizar a tua chave pessoal de IA.
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <button
                 id="btn-profile-signup"
                 type="button"
                 className="primary-cta-btn"
-                style={{ marginTop: 0, height: 42, fontSize: "0.82rem" }}
+                style={{ marginTop: 0, height: 40, fontSize: "0.82rem" }}
                 onClick={() => onOpenAuth("signup")}
               >
                 Criar conta
@@ -187,7 +218,7 @@ export function ProfileView({
                 id="btn-profile-signin"
                 type="button"
                 className="deck-pill"
-                style={{ justifyContent: "center", height: 42 }}
+                style={{ justifyContent: "center", height: 40 }}
                 onClick={() => onOpenAuth("signin")}
               >
                 <LogIn size={14} />
@@ -198,14 +229,14 @@ export function ProfileView({
         )}
       </div>
 
-      {/* Personal Gemini API Key Card (BYOK) */}
-      <div className="profile-card-dark">
+      {/* Personal Gemini API Key Card */}
+      <div className="profile-card-light">
         <div className="deck-panel-head">
           <span
             className="deck-panel-title"
             style={{ display: "inline-flex", alignItems: "center", gap: 7 }}
           >
-            <KeyRound size={15} color="#2ba4f4" />
+            <KeyRound size={15} color="#D96838" />
             <span>A tua Chave de IA (Gemini)</span>
           </span>
           <a
@@ -214,12 +245,12 @@ export function ProfileView({
             rel="noreferrer"
             style={{
               fontSize: "0.72rem",
-              color: "#2ba4f4",
+              color: "#BD5327",
               display: "inline-flex",
               alignItems: "center",
               gap: 4,
               textDecoration: "none",
-              fontWeight: 600,
+              fontWeight: 700,
             }}
           >
             <span>Obter grátis</span>
@@ -230,20 +261,20 @@ export function ProfileView({
         <p
           style={{
             fontSize: "0.75rem",
-            color: "#989da6",
+            color: "#58665F",
             lineHeight: 1.45,
             marginBottom: 10,
           }}
         >
-          Cada utilizador usa a sua própria Gemini API Key para analisar fotos,
-          voz e texto sem limites partilhados.
+          Cada pessoa usa a sua própria Gemini API Key para analisar fotos, voz e
+          texto em segundos.
         </p>
 
         <div style={{ display: "flex", gap: 8 }}>
           <div style={{ position: "relative", flex: 1 }}>
             <input
               id="profile-gemini-key"
-              className="field-input mono"
+              className="profile-input-light mono"
               type={showKey ? "text" : "password"}
               placeholder="AIza..."
               value={keyInput}
@@ -258,7 +289,7 @@ export function ProfileView({
                 right: 10,
                 top: "50%",
                 transform: "translateY(-50%)",
-                color: "#989da6",
+                color: "#58665F",
               }}
               aria-label="Mostrar ou ocultar chave"
             >
@@ -276,8 +307,8 @@ export function ProfileView({
               height: 42,
               padding: "0 14px",
               borderRadius: 12,
-              background: "#f4f4f2",
-              color: "#131416",
+              background: "#182E26",
+              color: "#FAF7F2",
               fontWeight: 700,
               fontSize: "0.8rem",
               display: "inline-flex",
@@ -291,10 +322,10 @@ export function ProfileView({
         </div>
       </div>
 
-      {/* Rules summary */}
-      <div className="profile-card-dark">
+      {/* Rules & Reminders */}
+      <div className="profile-card-light">
         <div className="deck-panel-head">
-          <span className="deck-panel-title">Regras inteligentes</span>
+          <span className="deck-panel-title">Regras & Lembretes</span>
           <button
             type="button"
             onClick={onOpenRules}
@@ -304,7 +335,7 @@ export function ProfileView({
               gap: 5,
               fontSize: "0.76rem",
               fontWeight: 700,
-              color: "#2ba4f4",
+              color: "#BD5327",
             }}
           >
             <SlidersHorizontal size={13} />
@@ -322,14 +353,14 @@ export function ProfileView({
             }}
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <RefreshCw size={15} color="#2ba4f4" />
+              <RefreshCw size={15} color="#368FD4" />
               Acumular calorias não usadas
             </span>
             <span
               className="mono"
               style={{
                 fontWeight: 700,
-                color: profile.rolloverUnusedKcal ? "#2ba4f4" : "#989da6",
+                color: profile.rolloverUnusedKcal ? "#1C73B8" : "#86938C",
               }}
             >
               {profile.rolloverUnusedKcal ? "Ativo" : "Off"}
@@ -345,14 +376,14 @@ export function ProfileView({
             }}
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <Flame size={15} color="#6cc255" />
+              <Flame size={15} color="#489B66" />
               Somar calorias de treinos
             </span>
             <span
               className="mono"
               style={{
                 fontWeight: 700,
-                color: profile.addBurnedKcal ? "#6cc255" : "#989da6",
+                color: profile.addBurnedKcal ? "#2F7347" : "#86938C",
               }}
             >
               {profile.addBurnedKcal ? "Ativo" : "Off"}
@@ -366,11 +397,11 @@ export function ProfileView({
               justifyContent: "space-between",
               fontSize: "0.84rem",
               paddingTop: 8,
-              borderTop: "1px solid rgba(255,255,255,0.08)",
+              borderTop: "1px solid rgba(22,34,29,0.08)",
             }}
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <Bell size={15} color="#e87d1e" />
+              <Bell size={15} color="#D96838" />
               Lembretes das refeições
             </span>
             <button
@@ -379,7 +410,7 @@ export function ProfileView({
               className="mono"
               style={{
                 fontWeight: 700,
-                color: "#e87d1e",
+                color: "#BD5327",
                 fontSize: "0.78rem",
               }}
             >

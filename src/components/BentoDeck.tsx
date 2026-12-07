@@ -10,6 +10,7 @@ import {
   Package,
   Plus,
   Trash2,
+  TrendingUp,
   Utensils,
   X,
 } from "lucide-react";
@@ -39,6 +40,8 @@ interface BentoDeckProps {
   weeklyCalories: { day: string; kcal: number; goal: number }[];
   todayKcal: number;
   effectiveGoalTotal: number;
+  hydrationMl: number;
+  waterGoalMl: number;
   hydrationRatio: number;
   caffeineRatio: number;
   onLogDrink: (preset: DrinkPreset) => void;
@@ -73,6 +76,8 @@ export function BentoDeck({
   weeklyCalories,
   todayKcal,
   effectiveGoalTotal,
+  hydrationMl,
+  waterGoalMl,
   hydrationRatio,
   caffeineRatio,
   onLogDrink,
@@ -142,7 +147,6 @@ export function BentoDeck({
     2200
   );
 
-  // Dual-axis SVG coordinates for Weight vs Calorie chart (320 x 116)
   const dualWeightPts = liveWeek.map((_, idx) => {
     const wIdx = Math.min(
       weights.length - 1,
@@ -168,27 +172,24 @@ export function BentoDeck({
     <div className="bento-deck">
       <div className="pill-row" role="tablist" aria-label="Secções rápidas">
         <button
+          id="pill-overview"
+          type="button"
+          className={`deck-pill ${activeTab === "overview" ? "active" : ""}`}
+          onClick={() => onChangeTab("overview")}
+        >
+          <span>Resumo</span>
+        </button>
+
+        <button
           id="pill-water"
           type="button"
           className={`deck-pill ${activeTab === "water" ? "active" : ""}`}
           onClick={() => onChangeTab(activeTab === "water" ? "overview" : "water")}
         >
           <span className="pill-dot-icon blue">
-            <Droplets size={12} />
+            <Droplets size={11} />
           </span>
-          <span>Água</span>
-        </button>
-
-        <button
-          id="pill-fasting"
-          type="button"
-          className={`deck-pill ${activeTab === "fasting" ? "active" : ""}`}
-          onClick={() => onChangeTab(activeTab === "fasting" ? "overview" : "fasting")}
-        >
-          <span className="pill-dot-icon amber">
-            <Moon size={12} />
-          </span>
-          <span>Jejum</span>
+          <span>Hidratação</span>
         </button>
 
         <button
@@ -198,26 +199,36 @@ export function BentoDeck({
           onClick={() => onChangeTab(activeTab === "pantry" ? "overview" : "pantry")}
         >
           <span className="pill-dot-icon green">
-            <Package size={12} />
+            <Package size={11} />
           </span>
           <span>Despensa</span>
         </button>
 
         <button
-          id="pill-week"
+          id="pill-fasting"
           type="button"
-          className={`deck-pill ${activeTab === "week" ? "active" : ""}`}
-          onClick={() => onChangeTab(activeTab === "week" ? "overview" : "week")}
+          className={`deck-pill ${activeTab === "fasting" ? "active" : ""}`}
+          onClick={() => onChangeTab(activeTab === "fasting" ? "overview" : "fasting")}
         >
-          <span>Semana</span>
+          <span className="pill-dot-icon amber">
+            <Moon size={11} />
+          </span>
+          <span>Jejum</span>
         </button>
 
         <button
           id="pill-month"
           type="button"
-          className={`deck-pill ${activeTab === "month" ? "active" : ""}`}
-          onClick={() => onChangeTab(activeTab === "month" ? "overview" : "month")}
+          className={`deck-pill ${
+            activeTab === "week" || activeTab === "month" ? "active" : ""
+          }`}
+          onClick={() =>
+            onChangeTab(
+              activeTab === "month" || activeTab === "week" ? "overview" : "month"
+            )
+          }
         >
+          <TrendingUp size={13} />
           <span>Evolução</span>
         </button>
       </div>
@@ -253,14 +264,10 @@ export function BentoDeck({
       {activeTab === "fasting" && (
         <div className="fasting-card">
           <div>
-            <div className="fasting-head">
-              <div>
-                <div className="fasting-title">Jejum</div>
-                <div className="fasting-sub mono">
-                  {fasting.targetHours}:{24 - fasting.targetHours} ·{" "}
-                  {fasting.isActive ? "Ativo agora" : "Em pausa"}
-                </div>
-              </div>
+            <div className="fasting-title">Jejum</div>
+            <div className="fasting-sub mono">
+              {fasting.targetHours}:{24 - fasting.targetHours} ·{" "}
+              {fasting.isActive ? "Ativo agora" : "Em pausa"}
             </div>
 
             <div className="fasting-protocol-row">
@@ -339,7 +346,7 @@ export function BentoDeck({
       )}
 
       {activeTab === "pantry" && (
-        <div className="deck-panel">
+        <div className="deck-panel-light">
           <div className="deck-panel-head">
             <div>
               <span className="deck-panel-title">Despensa & Receitas</span>
@@ -348,8 +355,8 @@ export function BentoDeck({
             <button
               id="btn-new-recipe"
               type="button"
-              className="deck-pill active"
-              style={{ height: 30, padding: "0 11px", fontSize: "0.72rem" }}
+              className="empty-cta-primary"
+              style={{ height: 32, padding: "0 12px", fontSize: "0.73rem" }}
               onClick={onOpenRecipeBuilder}
             >
               <ChefHat size={13} />
@@ -357,7 +364,7 @@ export function BentoDeck({
             </button>
           </div>
           {pantry.length === 0 ? (
-            <p style={{ fontSize: "0.78rem", color: "#989da6" }}>
+            <p style={{ fontSize: "0.78rem", color: "#58665F" }}>
               Sem favoritos ainda. Cria uma receita ou guarda qualquer refeição
               registada.
             </p>
@@ -395,25 +402,22 @@ export function BentoDeck({
       )}
 
       {(activeTab === "week" || activeTab === "month") && (
-        <div className="deck-panel">
+        <div className="deck-panel-forest">
           <div className="deck-panel-head">
             <div>
-              <span className="deck-panel-title">
-                Peso vs. Média Calórica
-              </span>
+              <span className="deck-panel-title">Peso vs. Média Calórica</span>
               <div className="deck-panel-sub mono">
                 Média {avgWeeklyKcal} kcal/dia · Peso {latestWeight.toFixed(1)} kg
               </div>
             </div>
             <span
-              className="status-badge cloud mono"
+              className="hero-bonus-chip workout mono"
               style={{ fontSize: "0.68rem" }}
             >
               Meta {targetWeightKg.toFixed(1)} kg
             </span>
           </div>
 
-          {/* Dual-axis SVG chart: Calorie Bars + Weight Line */}
           <svg
             viewBox="0 0 320 118"
             width="100%"
@@ -421,17 +425,15 @@ export function BentoDeck({
             role="img"
             aria-label="Gráfico de evolução do peso versus calorias diárias"
           >
-            {/* Calorie goal dashed reference line */}
             <line
               x1="6"
               x2="314"
               y1={96 - Math.round((effectiveGoalTotal / maxWeekKcal) * 76)}
               y2={96 - Math.round((effectiveGoalTotal / maxWeekKcal) * 76)}
-              stroke="rgba(255,255,255,0.16)"
+              stroke="rgba(250,247,242,0.18)"
               strokeDasharray="4 4"
             />
 
-            {/* Daily calorie bars */}
             {liveWeek.map((d, idx) => {
               const barH = Math.max(8, Math.round((d.kcal / maxWeekKcal) * 76));
               const x = 11 + idx * 46;
@@ -447,15 +449,15 @@ export function BentoDeck({
                     rx="6"
                     fill={
                       over
-                        ? "rgba(232, 125, 30, 0.45)"
-                        : "rgba(108, 194, 85, 0.36)"
+                        ? "rgba(224, 109, 59, 0.68)"
+                        : "rgba(104, 185, 127, 0.5)"
                     }
                   />
                   <text
                     x={x + 11}
                     y="112"
                     textAnchor="middle"
-                    fill="#989da6"
+                    fill="#9CB2A8"
                     fontSize="9.5"
                     fontWeight="600"
                   >
@@ -465,11 +467,10 @@ export function BentoDeck({
               );
             })}
 
-            {/* Weight trend line overlay */}
             <path
               d={dualWeightPath}
               fill="none"
-              stroke="#f2c46d"
+              stroke="#E89B48"
               strokeWidth="2.4"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -480,8 +481,8 @@ export function BentoDeck({
                 cx={pt.x}
                 cy={pt.y}
                 r="3.4"
-                fill="#1a1c20"
-                stroke="#f2c46d"
+                fill="#142720"
+                stroke="#E89B48"
                 strokeWidth="2"
               />
             ))}
@@ -489,16 +490,16 @@ export function BentoDeck({
 
           <div className="chart-legend mono">
             <span>
-              <i style={{ background: "#6cc255" }} /> Calorias (kcal)
+              <i style={{ background: "#68B97F" }} /> Calorias (kcal)
             </span>
             <span>
-              <i style={{ background: "#f2c46d" }} /> Peso (kg)
+              <i style={{ background: "#E89B48" }} /> Peso (kg)
             </span>
           </div>
         </div>
       )}
 
-      {/* Bento 2-column Peso + Atividade */}
+      {/* Bento 2-column Peso (Warm Oat) + Atividade (Eucalyptus) */}
       <div className="bento-two-col">
         <button
           id="card-weight"
@@ -520,8 +521,8 @@ export function BentoDeck({
             <svg viewBox="0 0 140 46" width="100%" height="46" aria-hidden="true">
               <defs>
                 <linearGradient id="weightFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#d48024" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#d48024" stopOpacity="0" />
+                  <stop offset="0%" stopColor="#D96838" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#D96838" stopOpacity="0" />
                 </linearGradient>
               </defs>
               {areaPath && <path d={areaPath} fill="url(#weightFill)" />}
@@ -529,7 +530,7 @@ export function BentoDeck({
                 <path
                   d={linePath}
                   fill="none"
-                  stroke="#cf761d"
+                  stroke="#BD5327"
                   strokeWidth="2.4"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -539,8 +540,8 @@ export function BentoDeck({
                 cx={lastPt.x}
                 cy={lastPt.y}
                 r="4"
-                fill="#ecd39c"
-                stroke="#cf761d"
+                fill="#F1EADF"
+                stroke="#BD5327"
                 strokeWidth="2.2"
               />
             </svg>
@@ -611,19 +612,35 @@ export function BentoDeck({
 
       {/* Bottom Hydration Segment Bar */}
       <div className="hydration-mini-strip">
-        <div className="hydration-segments" aria-label="Progresso de hidratação">
-          {Array.from({ length: totalSlots }).map((_, idx) => {
-            const isCaf = idx < caffeineSlots;
-            const isHyd = idx >= caffeineSlots && idx < filledHydrationSlots;
-            return (
-              <span
-                key={idx}
-                className={`hydration-seg ${
-                  isCaf ? "caffeine" : isHyd ? "filled" : ""
-                }`}
-              />
-            );
-          })}
+        <div style={{ flex: 1 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              fontSize: "0.7rem",
+              fontWeight: 700,
+              marginBottom: 6,
+            }}
+          >
+            <span>Hidratação de hoje</span>
+            <span className="mono" style={{ color: "#1C73B8" }}>
+              {hydrationMl} / {waterGoalMl} ml
+            </span>
+          </div>
+          <div className="hydration-segments" aria-label="Progresso de hidratação">
+            {Array.from({ length: totalSlots }).map((_, idx) => {
+              const isCaf = idx < caffeineSlots;
+              const isHyd = idx >= caffeineSlots && idx < filledHydrationSlots;
+              return (
+                <span
+                  key={idx}
+                  className={`hydration-seg ${
+                    isCaf ? "caffeine" : isHyd ? "filled" : ""
+                  }`}
+                />
+              );
+            })}
+          </div>
         </div>
         <button
           type="button"
@@ -631,11 +648,12 @@ export function BentoDeck({
           onClick={() => onLogDrink(DRINK_PRESETS[0])}
           title="Adicionar 330 ml de água"
         >
-          <Droplets size={16} />
+          <Droplets size={14} />
+          <span className="mono">+330ml</span>
         </button>
       </div>
 
-      {/* Weight Quick Log + Weight vs Kcal summary Modal */}
+      {/* Weight Modal */}
       {showWeightModal && (
         <div
           className="sheet-backdrop"
@@ -665,22 +683,38 @@ export function BentoDeck({
                 marginBottom: 14,
               }}
             >
-              <div className="deck-panel" style={{ padding: 10 }}>
-                <div style={{ fontSize: "0.66rem", color: "#989da6" }}>Atual</div>
+              <div
+                style={{
+                  background: "#1A2D26",
+                  borderRadius: 14,
+                  padding: 10,
+                }}
+              >
+                <div style={{ fontSize: "0.66rem", color: "#9CB2A8" }}>Atual</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {latestWeight.toFixed(1)} kg
                 </div>
               </div>
-              <div className="deck-panel" style={{ padding: 10 }}>
-                <div style={{ fontSize: "0.66rem", color: "#989da6" }}>Objetivo</div>
+              <div
+                style={{
+                  background: "#1A2D26",
+                  borderRadius: 14,
+                  padding: 10,
+                }}
+              >
+                <div style={{ fontSize: "0.66rem", color: "#9CB2A8" }}>Objetivo</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {targetWeightKg.toFixed(1)} kg
                 </div>
               </div>
-              <div className="deck-panel" style={{ padding: 10 }}>
-                <div style={{ fontSize: "0.66rem", color: "#989da6" }}>
-                  Média/dia
-                </div>
+              <div
+                style={{
+                  background: "#1A2D26",
+                  borderRadius: 14,
+                  padding: 10,
+                }}
+              >
+                <div style={{ fontSize: "0.66rem", color: "#9CB2A8" }}>Média/dia</div>
                 <div style={{ fontSize: "1rem", fontWeight: 700 }}>
                   {avgWeeklyKcal}
                 </div>
@@ -719,7 +753,7 @@ export function BentoDeck({
         </div>
       )}
 
-      {/* Activity / Workout Quick Log Modal */}
+      {/* Activity Modal */}
       {showActivityModal && (
         <div
           className="sheet-backdrop"

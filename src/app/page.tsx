@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AiLoggerSheet } from "@/components/AiLoggerSheet";
 import { AuthAccountModal } from "@/components/AuthAccountModal";
 import { BentoDeck } from "@/components/BentoDeck";
+import { OnboardingFlow } from "@/components/OnboardingFlow";
 import { ProfileView } from "@/components/ProfileView";
 import { RecipeBuilderModal } from "@/components/RecipeBuilderModal";
 import { RemindersModal } from "@/components/RemindersModal";
@@ -57,6 +58,7 @@ function currentTimeHHMM() {
 
 export default function HomePage() {
   const [state, setState] = useState<KaloState>(() => createInitialState());
+  const [clientReady, setClientReady] = useState(false);
   const [todayKey, setTodayKey] = useState<string>("2026-12-06");
   const [selectedDate, setSelectedDate] = useState<string>("2026-12-06");
   const hydratedRef = useRef(false);
@@ -67,6 +69,9 @@ export default function HomePage() {
   const [bottomTab, setBottomTab] = useState<BottomNavTab>("today");
   const [deckTab, setDeckTab] = useState<ActiveDeckTab>("overview");
   const [showAiSheet, setShowAiSheet] = useState(false);
+  const [aiInitialMode, setAiInitialMode] = useState<
+    "camera" | "barcode" | "text"
+  >("camera");
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showRemindersModal, setShowRemindersModal] = useState(false);
   const [showRecipeModal, setShowRecipeModal] = useState(false);
@@ -88,11 +93,11 @@ export default function HomePage() {
       setTodayKey(localToday);
       setSelectedDate(localToday);
       setState(stored);
+      setClientReady(true);
     });
 
     void registerKaloServiceWorker();
 
-    // Check gentle meal & hydration reminders every 30s
     const remTimer = window.setInterval(() => {
       const due = findDueReminder(remindersRef.current);
       if (due) {
@@ -143,6 +148,61 @@ export default function HomePage() {
     window.setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
     }, 2800);
+  }
+
+  function openAiStudio(mode: "camera" | "barcode" | "text") {
+    setAiInitialMode(mode);
+    setShowAiSheet(true);
+  }
+
+  function handleCompleteOnboarding(updatedProfile: UserProfile) {
+    setState((prev) => {
+      const filteredWeights = prev.weights.filter((w) => w.label !== "Hoje");
+      const nextWeights = [
+        ...filteredWeights,
+        { date: todayKey, label: "Hoje", kg: updatedProfile.currentWeightKg },
+      ];
+      const nextWeekly = prev.weeklyCalories.map((d) => ({
+        ...d,
+        goal: updatedProfile.baseKcalGoal,
+      }));
+      return {
+        ...prev,
+        profile: updatedProfile,
+        weights: nextWeights,
+        weeklyCalories: nextWeekly,
+      };
+    });
+
+    if (authUser) {
+      void syncProfileToCloud(authUser.id, updatedProfile);
+      void syncWeightToCloud(
+        authUser.id,
+        updatedProfile.currentWeightKg,
+        todayKey
+      );
+    }
+
+    setBottomTab("today");
+    notify(`Plano pronto: ${updatedProfile.baseKcalGoal} kcal/dia`);
+  }
+
+  async function handleQuickSampleMeal() {
+    try {
+      const res = await fetch("/api/analyze-meal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          isSamplePhoto: true,
+          text: "Salmão grelhado com arroz e brócolos",
+        }),
+      });
+      if (!res.ok) return;
+      const result = (await res.json()) as AiAnalysisResult;
+      handleConfirmAiMeal(result, "photo", "/samples/salmao.jpg");
+    } catch {
+      openAiStudio("camera");
+    }
   }
 
   const totals = getDayTotals(state, selectedDate, todayKey);
@@ -522,10 +582,45 @@ export default function HomePage() {
     const fresh = resetKaloState();
     setState(fresh);
     setSelectedDate(todayKey);
-    notify("Dados de demonstração repostos");
+    notify("App reiniciada para o Onboarding");
   }
 
   const activeRemindersCount = state.reminders.filter((r) => r.enabled).length;
+
+  // Render full-screen mandatory TMB/TDEE Onboarding before entering the app
+  if (!clientReady || !state.profile.onboardingCompleted) {
+    return (
+      <>
+        <OnboardingFlow
+          initialProfile={state.profile}
+          isAuthenticated={Boolean(authUser)}
+          onComplete={handleCompleteOnboarding}
+          onOpenSignIn={() => setAuthModalMode("signin")}
+        />
+        {authModalMode && (
+          <AuthAccountModal
+            initialMode={authModalMode}
+            onClose={() => setAuthModalMode(null)}
+            onSuccess={(info) => {
+              if (!info.needsEmailConfirmation) {
+                setAuthUser({ id: info.userId, email: info.email });
+                void fetchUserCloudData(info.userId, info.email, {
+                  ...state,
+                  profile: {
+                    ...state.profile,
+                    name: info.displayName,
+                    email: info.email,
+                    geminiApiKey: info.geminiApiKey || state.profile.geminiApiKey,
+                  },
+                }).then((cloudState) => setState(cloudState));
+                notify(`Bem-vindo, ${info.displayName}!`);
+              }
+            }}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="kalo-viewport">
@@ -547,6 +642,21 @@ export default function HomePage() {
               activeRemindersCount={activeRemindersCount}
               onOpenReminders={() => setShowRemindersModal(true)}
               onOpenRules={() => setShowRulesModal(true)}
+              onOpenAiCapture={openAiStudio}
+              onQuickWater={() =>
+                handleLogDrink({
+                  id: "water",
+                  name: "Água",
+                  label: "ÁGUA",
+                  volumeMl: 330,
+                  hydrationEfficiency: 1,
+                  caffeineMg: 0,
+                  liquidColor: "#2ba4f4",
+                  bgTint: "#d9effe",
+                  fillPercent: 34,
+                })
+              }
+              onQuickSampleMeal={() => void handleQuickSampleMeal()}
               onUpdateMeal={handleUpdateMeal}
               onSaveToPantry={handleSaveToPantry}
               onDeleteMeal={handleDeleteMeal}
@@ -572,6 +682,8 @@ export default function HomePage() {
                   : getDayTotals(state, todayKey, todayKey).meals.kcal
               }
               effectiveGoalTotal={effectiveGoal.total}
+              hydrationMl={totals.drinks.hydrationMl}
+              waterGoalMl={state.profile.waterGoalMl}
               hydrationRatio={
                 totals.drinks.hydrationMl / Math.max(1, state.profile.waterGoalMl)
               }
@@ -595,6 +707,12 @@ export default function HomePage() {
             authUser={authUser}
             effectiveGoal={effectiveGoal}
             onOpenRules={() => setShowRulesModal(true)}
+            onRedoOnboarding={() =>
+              setState((prev) => ({
+                ...prev,
+                profile: { ...prev.profile, onboardingCompleted: false },
+              }))
+            }
             onOpenReminders={() => setShowRemindersModal(true)}
             onOpenAuth={(mode) => setAuthModalMode(mode)}
             onSignOut={() => void handleSignOut()}
@@ -603,8 +721,9 @@ export default function HomePage() {
           />
         )}
 
+        {/* Balanced Luxury Floating Bottom Dock */}
         <nav className="bottom-dock" aria-label="Navegação principal">
-          <div className="dock-pill-nav">
+          <div className="dock-luxury-bar">
             <button
               id="nav-today"
               type="button"
@@ -614,6 +733,18 @@ export default function HomePage() {
               <CalendarDays size={17} />
               <span>Hoje</span>
             </button>
+
+            <button
+              id="btn-open-ai-logger"
+              type="button"
+              className="dock-camera-center"
+              onClick={() => openAiStudio("camera")}
+              aria-label="Abrir câmara, código de barras ou registo por voz"
+              title="Câmara, Código de Barras & IA"
+            >
+              <Camera size={23} />
+            </button>
+
             <button
               id="nav-profile"
               type="button"
@@ -624,23 +755,12 @@ export default function HomePage() {
               <span>Perfil</span>
             </button>
           </div>
-
-          <button
-            id="btn-open-ai-logger"
-            type="button"
-            className="dock-ai-fab"
-            onClick={() => setShowAiSheet(true)}
-            aria-label="Abrir câmara, código de barras ou registo por voz"
-            title="Câmara, Código de Barras & IA"
-          >
-            <Camera size={22} />
-          </button>
         </nav>
 
         {showAiSheet && (
           <AiLoggerSheet
             geminiApiKey={state.profile.geminiApiKey}
-            initialMode="camera"
+            initialMode={aiInitialMode}
             onOpenAccount={() => {
               setShowAiSheet(false);
               if (authUser) {

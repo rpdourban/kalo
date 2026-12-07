@@ -191,14 +191,14 @@ export function RecipeBuilderModal({
         {/* Live per-serving summary */}
         <div
           style={{
-            background: "#191c22",
+            background: "#1A2D26",
             borderRadius: 14,
             padding: "10px 12px",
             marginBottom: 12,
-            border: "1px solid rgba(255,255,255,0.08)",
+            border: "1px solid rgba(250,247,242,0.1)",
           }}
         >
-          <div style={{ fontSize: "0.7rem", color: "#989da6", marginBottom: 4 }}>
+          <div style={{ fontSize: "0.7rem", color: "#9CB2A8", marginBottom: 4 }}>
             Por dose ({perServing.grams} g)
           </div>
           <div className="ai-macros-summary mono" style={{ marginBottom: 0 }}>

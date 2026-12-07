@@ -112,8 +112,19 @@ export function RemindersModal({
           </div>
           <button
             type="button"
-            className="deck-pill active"
-            style={{ height: 34, padding: "0 12px", fontSize: "0.74rem" }}
+            style={{
+              height: 34,
+              padding: "0 13px",
+              borderRadius: 999,
+              background: "#D96838",
+              color: "#FFFFFF",
+              fontSize: "0.74rem",
+              fontWeight: 700,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              flexShrink: 0,
+            }}
             onClick={
               permission === "granted"
                 ? handleTestNotification

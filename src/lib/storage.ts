@@ -1,32 +1,61 @@
 import type { KaloState } from "@/types/kalo";
 import { createInitialState } from "./nutrition";
+import { DEFAULT_REMINDERS } from "./reminders";
 
-const STORAGE_KEY = "kalo_app_state_v1";
+const LEGACY_KEY = "kalo_app_state_v1";
+const STORAGE_KEY = "kalo_app_state_v2";
 
 export function loadKaloState(): KaloState {
+  const defaults = createInitialState();
   if (typeof window === "undefined") {
-    return createInitialState();
+    return defaults;
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return createInitialState();
+    const rawV2 = window.localStorage.getItem(STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as KaloState;
+      if (parsed && parsed.profile && Array.isArray(parsed.meals)) {
+        return {
+          ...defaults,
+          ...parsed,
+          profile: {
+            ...defaults.profile,
+            ...parsed.profile,
+          },
+          reminders:
+            Array.isArray(parsed.reminders) && parsed.reminders.length > 0
+              ? parsed.reminders
+              : DEFAULT_REMINDERS,
+        };
+      }
     }
-    const parsed = JSON.parse(raw) as KaloState;
-    if (!parsed || !parsed.profile || !Array.isArray(parsed.meals)) {
-      return createInitialState();
+
+    // One-time migration from v1: preserve user's Gemini key, pantry & reminders,
+    // while keeping onboardingCompleted: false so they go through the new TMB/TDEE onboarding.
+    const rawV1 = window.localStorage.getItem(LEGACY_KEY);
+    if (rawV1) {
+      const legacy = JSON.parse(rawV1) as Partial<KaloState>;
+      return {
+        ...defaults,
+        profile: {
+          ...defaults.profile,
+          geminiApiKey: legacy?.profile?.geminiApiKey || "",
+          onboardingCompleted: false,
+        },
+        pantry:
+          Array.isArray(legacy?.pantry) && legacy.pantry.length > 0
+            ? legacy.pantry
+            : defaults.pantry,
+        reminders:
+          Array.isArray(legacy?.reminders) && legacy.reminders.length > 0
+            ? legacy.reminders
+            : DEFAULT_REMINDERS,
+      };
     }
-    const defaults = createInitialState();
-    return {
-      ...defaults,
-      ...parsed,
-      reminders:
-        Array.isArray(parsed.reminders) && parsed.reminders.length > 0
-          ? parsed.reminders
-          : defaults.reminders,
-    };
+
+    return defaults;
   } catch {
-    return createInitialState();
+    return defaults;
   }
 }
 

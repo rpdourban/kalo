@@ -285,13 +285,13 @@ export function RulesOnboardingModal({
                       fontWeight: 700,
                       border:
                         goalType === opt.id
-                          ? "1.5px solid #6cc255"
-                          : "1px solid rgba(255,255,255,0.1)",
+                          ? "1.5px solid #68B97F"
+                          : "1px solid rgba(250,247,242,0.12)",
                       background:
                         goalType === opt.id
-                          ? "rgba(108,194,85,0.16)"
-                          : "#1a1c20",
-                      color: goalType === opt.id ? "#b6f0a5" : "#c2c7d0",
+                          ? "rgba(104,185,127,0.18)"
+                          : "#1A2D26",
+                      color: goalType === opt.id ? "#B7EDC4" : "#C9D6CF",
                     }}
                   >
                     {opt.label}
