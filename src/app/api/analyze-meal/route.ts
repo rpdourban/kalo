@@ -188,49 +188,29 @@ Se houver bebida: "detectedDrink":{"name":"Café","volumeMl":160,"hydrationEffic
     }
   }
 
-  // Race the fastest models in parallel with thinking disabled for 1-2s latency!
-  const raceConfigs = [
-    { model: "gemini-2.5-flash-lite", disableThinking: true },
-    { model: "gemini-2.5-flash", disableThinking: true },
-    { model: "gemini-3.8-flash", disableThinking: true },
-  ];
+  const res = await callGeminiModel(
+    "gemini-3.5-flash",
+    parts,
+    apiKey,
+    true,
+    12000
+  );
 
-  const failures: ModelAttemptResult[] = [];
-
-  try {
-    const winner = await Promise.any(
-      raceConfigs.map(async (cfg) => {
-        const res = await callGeminiModel(
-          cfg.model,
-          parts,
-          apiKey,
-          cfg.disableThinking,
-          6500
-        );
-        if (!res.ok || !res.rawText) {
-          failures.push(res);
-          throw new Error(res.errorMessage || "Failed");
-        }
-        return parseGeminiResponse(res.rawText);
-      })
-    );
-    return { result: winner };
-  } catch {
-    const authFailure = failures.find(
-      (f) => f.status === 401 || f.status === 403
-    );
-    if (authFailure) {
-      return {
-        result: null,
-        errorMessage: authFailure.errorMessage,
-        isAuthError: true,
-      };
-    }
-
+  if (!res.ok || !res.rawText) {
+    const isAuthError = res.status === 401 || res.status === 403;
     return {
       result: null,
-      errorMessage:
-        failures[0]?.errorMessage || "Servidores Gemini temporariamente ocupados.",
+      errorMessage: res.errorMessage || "Servidores Gemini temporariamente ocupados.",
+      isAuthError,
+    };
+  }
+
+  try {
+    return { result: parseGeminiResponse(res.rawText) };
+  } catch {
+    return {
+      result: null,
+      errorMessage: "A resposta do Gemini 3.5 Flash não veio em JSON válido.",
       isAuthError: false,
     };
   }
